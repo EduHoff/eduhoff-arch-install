@@ -12,10 +12,20 @@ sudo pacman --needed -S kitty
 # Noctalia
 sudo pacman --needed -S noctalia
 
-
-
 # App Launcher
 sudo pacman --needed -S wofi
+
+# Text Font
+sudo pacman --needed -S noto-fonts
+sudo pacman --needed -S ttf-dejavu
+sudo pacman --needed -S ttf-jetbrains-mono-nerd
+sudo pacman --needed -S ttf-font-awesome
+sudo pacman --needed -S ttf-liberation
+sudo pacman --needed -S noto-fonts-cjk
+sudo pacman --needed -S adobe-source-han-sans-otc-fonts
+sudo pacman --needed -S adobe-source-han-serif-otc-fonts
+sudo pacman --needed -S noto-fonts-emoji
+yay -S ttf-ms-aptos-core
 
 # Home Folder
 # Note: the command "xdg-user-dirs-update" creates directories in the home folder

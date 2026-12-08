@@ -1,11 +1,11 @@
 #!/bin/bash
 
 
-pacstrap -K /mnt base linux linux-lts linux-firmware amd-ucode networkmanager nano neovim git sudo
+pacstrap -K /mnt base base-devel linux linux-lts linux-firmware amd-ucode networkmanager nano neovim git sudo
 
 
 
-pacstrap -K /mnt base linux linux-lts linux-firmware intel-ucode networkmanager nano neovim git sudo
+pacstrap -K /mnt base base-devel linux linux-lts linux-firmware intel-ucode networkmanager nano neovim git sudo
 
 
 
