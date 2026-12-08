@@ -69,7 +69,15 @@ sudo pacman --needed -S xfsprogs
 sudo pacman --needed -S nilfs-utils
 #yay -S hfsprogs
 
+# Makrdown (Neovim)
+yay --needed -S python-grip
 
+# IRC
+sudo pacman --needed -S weechat
+
+# Inxi
+sudo pacman --needed -S inxi
+# Note: inxi -Fz | copy
 
 
 
