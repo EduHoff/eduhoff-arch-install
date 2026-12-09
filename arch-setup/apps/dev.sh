@@ -3,58 +3,66 @@ set -euo pipefail
 
 [[ $EUID -ne 0 ]] || { printf '%s: Cannot be root\n' "${0##*/}" >&2; exit 1; }
 
+pac() { sudo pacman --needed --noconfirm -S "$@"; }
+aur() { yay --needed --noconfirm -S "$@"; }
+
 # base-devel
-sudo pacman --needed -S base-devel
+pac base-devel
 
 # C/C++
-sudo pacman --needed -S gcc clang make cmake meson ninja bear
+pac gcc clang make cmake meson ninja bear
 #verificar depois se tem mais C/C++ implicito do base-devel
 
 # Rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+pac rustup
+rustup default stable
+rustup component add rust-analyzer
 cargo install cargo-cross
+rustup target add aarch64-linux-android
+rustup target add x86_64-apple-darwin
+rustup target add aarch64-apple-darwin
 
 # Slint-viwer
 cargo install slint-viewer --locked
 
 # Python
-sudo pacman --needed -S python python-pip ruff python-pytest python-debugpy
+pac python python-pip ruff python-pytest python-debugpy
 # com certeza está faltando código python acima
 
 # npm
-sudo pacman --needed -S nodejs npm
+pac nodejs npm
 
 # Java
-sudo pacman --needed -S jdk-openjdk maven gradle ant
+pac jdk-openjdk maven gradle ant
 sudo archlinux-java set java-25-openjdk
 # sudo pacman -S intellij-idea-oss
 # Note: archlinux-java status
 
 # Dot Net
-sudo pacman --needed -S dotnet-sdk
+pac dotnet-sdk
 
 # PHP
-sudo pacman --needed -S php
+pac php
 
 # Go
-# sudo pacman --needed -S go gopls delve
+# pac go gopls delve
 
 # Haskell
-# sudo pacman --needed -S ghc cabal-install haskell-language-server
+# pac ghc cabal-install haskell-language-server
 
 # Ruby
-# sudo pacman --needed -S ruby ruby-bundler
+# pac ruby ruby-bundler
 
 # Postman
 yay -S postman-bin
 
 # Godot
-sudo pacman --needed -S godot
+pac godot
 
 # Ollama
-sudo pacman --needed -S ollama
+pac ollama
 sudo systemctl enable --now ollama.service
-yay --needed -S ollama-lab-bin
+aur ollama-lab-bin
 ollama pull qwen2.5-coder:7b
 ollama pull deepseek-r1:8b
 

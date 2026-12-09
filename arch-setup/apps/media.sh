@@ -3,93 +3,97 @@ set -euo pipefail
 
 [[ $EUID -ne 0 ]] || { printf '%s: Cannot be root\n' "${0##*/}" >&2; exit 1; }
 
+pac() { sudo pacman --needed --noconfirm -S "$@"; }
+aur() { yay --needed --noconfirm -S "$@"; }
+fpk() { flatpak install -y flathub "$@"; }
+
 # Firefox
-sudo pacman --needed -S firefox
+pac firefox
 
 # Tor
-sudo pacman --needed -S torbrowser-launcher
+pac torbrowser-launcher
 
 # Librewolf:
-yay --needed -S librewolf-bin
+aur librewolf-bin
 
 # Vivaldi
-pacman --needed -S vivaldi
+pac vivaldi
 
 # Brave Origin
-yay --needed -S brave-origin-bin
+aur brave-origin-bin
 
 # kwrite
-sudo pacman --needed -S kwrite
+pac kwrite
 
 # Libreoffice
-sudo pacman --needed -S libreoffice-fresh libreoffice-fresh-pt-br
-yay --needed -S hunspell-pt-br
+pac libreoffice-fresh libreoffice-fresh-pt-br
+aur hunspell-pt-br
 
 # Loupe (images)
-sudo pacman --needed -S loupe
+pac loupe
 
 # Okular (PDF)
-sudo pacman --needed -S okular
+pac okular
 
 # Apostrophe (Markdown)
-sudo pacman --needed -S apostrophe
+pac apostrophe
 
 # Qbittorrent
-sudo pacman --needed -S qbittorrent
+pac qbittorrent
 
 # Gimp
-sudo pacman --needed -S gimp
+pac gimp
 
 # Krita
-sudo pacman --needed -S krita
+pac krita
 
 # Audacity
-sudo pacman --needed -S audacity
+pac audacity
 
 # Kdenlive
-sudo pacman --needed -S kdenlive
+pac kdenlive
 
 # OBS
-sudo pacman --needed -S obs-stu
+pac obs-studio
 
 # LMMS
-sudo pacman --needed -S lmms
+pac lmms
 
 # Calculator
-sudo pacman --needed -S qalculate-gtk
+pac qalculate-gtk
 
 # kclock
-sudo pacman --needed -S kclock
+pac kclock
 
 # Ventoy
-yay --needed -S ventoy-bin
+aur ventoy-bin
 
 # ISO Image Writer
-sudo pacman --needed -S isoimagewriter
+pac isoimagewriter
 
 # GParted
-sudo pacman --needed -S gparted
+pac gparted
 
 # Hardinfo
-sudo pacman --needed -S hardinfo2
+pac hardinfo2
 
 # Flatseal
-flatpak install flathub com.github.tchx84.Flatseal
+fpk com.github.tchx84.Flatseal
 
 # VLC
-flatpak install flathub org.videolan.VLC
-flatpak install flathub org.videolan.VLC.Plugin.makemkv
-flatpak install flathub org.videolan.VLC.Plugin.fdkaac
-flatpak install flathub org.videolan.VLC.Plugin.bdj
-flatpak install flathub org.videolan.VLC.Plugin.pause_click
+fpk org.videolan.VLC
+fpk org.videolan.VLC.Plugin.makemkv
+fpk org.videolan.VLC.Plugin.fdkaac
+fpk org.videolan.VLC.Plugin.bdj
+fpk org.videolan.VLC.Plugin.pause_click
 
 # Spotify
-flatpak install flathub com.spotify.Client
+fpk com.spotify.Client
 
 # Discord
-flatpak install flathub com.discordapp.Discord
+fpk com.discordapp.Discord
 
 # Bottlos
-flatpak install flathub com.usebottles.bottles
+fpk com.usebottles.bottles
 
 

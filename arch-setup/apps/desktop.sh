@@ -3,20 +3,24 @@ set -euo pipefail
 
 [[ $EUID -ne 0 ]] || { printf '%s: Cannot be root\n' "${0##*/}" >&2; exit 1; }
 
+pac() { sudo pacman --needed --noconfirm -S "$@"; }
+aur() { yay --needed --noconfirm -S "$@"; }
+fpk() { flatpak install -y flathub "$@"; }
+
 # Terminal
-sudo pacman --needed -S kitty
+pac kitty
 
 # Niri
-sudo pacman --needed -S niri
+pac niri
 
 # Noctalia
-sudo pacman --needed -S noctalia
+pac noctalia
 
 # Cinnamon Essencial (x11)
-sudo pacman --needed -S cinnamon xorg-server xorg-xinit
+pac cinnamon xorg-server xorg-xinit
 
 # File Manager
-sudo pacman --needed -S nemo nemo-fileroller nemo-preview file-roller gvfs tumbler  udisks2 ffmpegthumbs
+pac nemo nemo-fileroller nemo-preview file-roller gvfs tumbler  udisks2 ffmpegthumbs
 sudo systemctl enable --now udisks2.service
 
 if command -v gsettings >/dev/null 2>&1 && [[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]]; then
@@ -25,7 +29,7 @@ if command -v gsettings >/dev/null 2>&1 && [[ -n "${DBUS_SESSION_BUS_ADDRESS:-}"
 fi
 
 # Display Manager
-sudo pacman --needed -S greetd greetd-tuigreet
+pac greetd greetd-tuigreet
 
 # NOTA: Essa parte vai ser necessário copiar os dotfiles do ~/.dotfiles
 # Certamente esses comandos vão ser modificados
@@ -38,72 +42,57 @@ sudo usermod -aG video,input greeter
 sudo systemctl enable --now greetd
 
 # App Launcher
-sudo pacman --needed -S wofi
+pac wofi
 
 # Text Font
-sudo pacman --needed -S noto-fonts
-sudo pacman --needed -S ttf-dejavu
-sudo pacman --needed -S ttf-jetbrains-mono-nerd
-sudo pacman --needed -S ttf-font-awesome
-sudo pacman --needed -S ttf-liberation
-sudo pacman --needed -S noto-fonts-cjk
-sudo pacman --needed -S adobe-source-han-sans-otc-fonts
-sudo pacman --needed -S adobe-source-han-serif-otc-fonts
-sudo pacman --needed -S noto-fonts-emoji
-yay -S ttf-ms-aptos-core
+pac noto-fonts
+pac ttf-dejavu
+pac ttf-jetbrains-mono-nerd
+pac ttf-font-awesome
+pac ttf-liberation
+pac noto-fonts-cjk
+pac adobe-source-han-sans-otc-fonts
+pac adobe-source-han-serif-otc-fonts
+pac noto-fonts-emoji
+aur ttf-ms-aptos-core
 
 # Home Folder
 # Note: the command "xdg-user-dirs-update" creates directories in the home folder
-sudo pacman --needed -S xdg-user-dirs
+pac xdg-user-dirs
 
 # Theming (GTK)
-sudo pacman --needed -S nwg-look
+pac nwg-look
 
 # Qt Wayland Support
-sudo pacman --needed -S qt5-wayland qt6-wayland --needed
+pac qt5-wayland qt6-wayland
 
 # Xhost
-sudo pacman --needed -S xorg-xhost
+pac xorg-xhost
 
 # XWayland
-sudo pacman --needed -S xwayland-satellite
+pac xwayland-satellite
 
 # XDG Desktop Portal
-sudo pacman --needed -S xdg-desktop-portal-gnome xdg-desktop-portal-gtk flatpak-xdg-utils xdg-utils
+pac xdg-desktop-portal-gnome xdg-desktop-portal-gtk flatpak-xdg-utils xdg-utils
 
 # Brightnessctl
-sudo pacman --needed -S wlsunset brightnessctl
+pac wlsunset brightnessctl
 
 # Network
-sudo pacman --needed -S networkmanager network-manager-applet
+pac networkmanager network-manager-applet
 
 # Bluetooth
-sudo pacman --needed -S bluez bluez-utils blueman
+pac bluez bluez-utils blueman
 sudo systemctl enable --now bluetooth.service
 
 # Lock
-sudo pacman --needed -S swaylock
+pac swaylock
 
 # Screenshot
-sudo pacman --needed -S grim slurp satty
-sudo pacman --needed -S gnome-screenshot
+pac grim slurp satty
+pac gnome-screenshot
 
 # Audio
-sudo pacman --needed -S pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-jack rtkit pavucontrol
+pac pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-jack rtkit pavucontrol
 systemctl --user enable --now pipewire.service pipewire-pulse.service wireplumber.service
 sudo systemctl enable --now rtkit-daemon.service
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

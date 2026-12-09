@@ -3,27 +3,33 @@ set -euo pipefail
 
 [[ $EUID -ne 0 ]] || { printf '%s: Cannot be root\n' "${0##*/}" >&2; exit 1; }
 
+pac() { sudo pacman --needed --noconfirm -S "$@"; }
+
 # Time Shift
-sudo pacman --needed -S timeshift cronie
+pac timeshift cronie
 sudo systemctl enable --now cronie.service
 
 # Bitwarden
-sudo pacman --needed -S bitwarden bitwarden-cli
+pac bitwarden bitwarden-cli
 
 # ClamAV
-sudo pacman --needed -S clamav clamtk
+pac clamav clamtk
 sudo chmod 755 /var/lib/clamav
 sudo systemctl stop clamav-freshclam.service 2>/dev/null
 sudo freshclam
 sudo systemctl enable --now clamav-freshclam.service
 
+# KDE Connect
+pac kdeconnect sshfs
+sudo systemctl restart nftables
+
 # lynis
-sudo pacman -S lynis
+pac lynis
 # Note: sudo lynis audit system
 # sudo grep -E "suggestion|warning" /var/log/lynis-report.dat
 
 # arch-audit
-sudo pacman --needed -S arch-audit
+pac arch-audit
 
 # audit
-sudo pacman --needed -S audit
+pac audit
