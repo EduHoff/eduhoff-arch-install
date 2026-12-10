@@ -42,6 +42,10 @@ build_inside_container() {
     cp -r /payload/arch-setup "$profile_dir/airootfs/usr/local/share/arch-setup"
     find "$profile_dir/airootfs/usr/local/share/arch-setup" -type f -name '*.sh' -exec chmod 755 {} +
 
+    if [[ -n "${ARCH_SETUP_TREE_SHA:-}" ]]; then
+        printf '%s\n' "$ARCH_SETUP_TREE_SHA" > "$profile_dir/airootfs/usr/local/share/arch-setup/.arch-setup-tree-sha"
+    fi
+
     cat << 'EOF' >> "$profile_dir/airootfs/root/.zlogin"
 
 if [[ "$(tty)" == "/dev/tty1" && -z "${EDUHOFF_ISO_RAN:-}" ]]; then
@@ -58,7 +62,7 @@ EOF
 }
 
 run_on_host() {
-    local root_dir iso_dir
+    local root_dir iso_dir tree_sha=""
     root_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
     iso_dir="$root_dir/iso"
 
@@ -66,6 +70,16 @@ run_on_host() {
         printf 'Error: docker is not installed or not in PATH.\n' >&2
         exit 1
     }
+
+    if command -v git >/dev/null 2>&1 && git -C "$root_dir" rev-parse --verify HEAD:arch-setup >/dev/null 2>&1; then
+        if [[ -n "$(git -C "$root_dir" status --porcelain -- arch-setup)" ]]; then
+            printf '==> Warning: uncommitted changes in arch-setup/; stamping ISO as local-dirty.\n'
+            tree_sha="local-dirty"
+        else
+            tree_sha="$(git -C "$root_dir" rev-parse HEAD:arch-setup)"
+            printf '==> Stamping arch-setup tree SHA: %s\n' "$tree_sha"
+        fi
+    fi
 
     mkdir -p "$iso_dir"
 
@@ -76,6 +90,7 @@ run_on_host() {
     docker run --rm --privileged \
         -e HOST_UID="$(id -u)" \
         -e HOST_GID="$(id -g)" \
+        -e ARCH_SETUP_TREE_SHA="$tree_sha" \
         -v "$iso_dir:/out" \
         "$IMAGE_NAME"
 

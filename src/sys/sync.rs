@@ -1,0 +1,214 @@
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::process::Command;
+
+use anyhow::{Context, Result, bail};
+
+use crate::core::script::parse_github_tree_sha;
+
+pub const DEFAULT_REPO_OWNER: &str = "EduHoff";
+pub const DEFAULT_REPO_NAME: &str = "eduhoff-arch-install";
+pub const DEFAULT_BRANCH: &str = "main";
+pub const DEFAULT_SUBDIR: &str = "arch-setup";
+pub const TREE_SHA_FILE: &str = ".arch-setup-tree-sha";
+
+const REQUIRED_SCRIPTS: &[&str] = &[
+    "install/pacstrap.sh",
+    "install/chroot.sh",
+    "install/base.sh",
+    "install/dotfiles.sh",
+];
+
+#[derive(Debug, Clone)]
+pub enum SyncOutcome {
+    UpToDate {
+        sha: String,
+    },
+    UpdatedFromGithub {
+        old_sha: Option<String>,
+        new_sha: String,
+    },
+    FallbackLocal {
+        reason: String,
+    },
+}
+
+pub fn sync_scripts_from_github(source_dir: &Path, work_dir: &Path) -> SyncOutcome {
+    let local_sha = read_local_sha(source_dir);
+
+    let remote_sha = match fetch_remote_tree_sha(
+        DEFAULT_REPO_OWNER,
+        DEFAULT_REPO_NAME,
+        DEFAULT_BRANCH,
+        DEFAULT_SUBDIR,
+    ) {
+        Ok(sha) => sha,
+        Err(err) => {
+            return SyncOutcome::FallbackLocal {
+                reason: format!("GitHub check failed ({err:#})"),
+            };
+        }
+    };
+
+    if local_sha.as_deref() == Some(remote_sha.as_str()) {
+        return SyncOutcome::UpToDate { sha: remote_sha };
+    }
+
+    match download_and_stage_subdir(
+        DEFAULT_REPO_OWNER,
+        DEFAULT_REPO_NAME,
+        DEFAULT_BRANCH,
+        DEFAULT_SUBDIR,
+        &remote_sha,
+        work_dir,
+    ) {
+        Ok(()) => SyncOutcome::UpdatedFromGithub {
+            old_sha: local_sha,
+            new_sha: remote_sha,
+        },
+        Err(err) => SyncOutcome::FallbackLocal {
+            reason: format!("Failed to fetch updated scripts ({err:#})"),
+        },
+    }
+}
+
+fn read_local_sha(source_dir: &Path) -> Option<String> {
+    fs::read_to_string(source_dir.join(TREE_SHA_FILE))
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+fn fetch_remote_tree_sha(owner: &str, repo: &str, branch: &str, subdir: &str) -> Result<String> {
+    let url = format!("https://api.github.com/repos/{owner}/{repo}/git/trees/{branch}");
+    let out = Command::new("curl")
+        .args([
+            "-fsSL",
+            "--proto",
+            "=https",
+            "--tlsv1.2",
+            "--connect-timeout",
+            "5",
+            "--max-time",
+            "10",
+            "-H",
+            "User-Agent: eduhoff-arch-install",
+            "-H",
+            "Accept: application/vnd.github+json",
+            &url,
+        ])
+        .output()
+        .context("Failed to execute curl")?;
+
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        bail!("curl exited with {}: {}", out.status, stderr.trim());
+    }
+
+    let body = String::from_utf8(out.stdout).context("Invalid UTF-8 in GitHub API response")?;
+    parse_github_tree_sha(&body, subdir)
+        .context("Failed to parse GitHub tree JSON")?
+        .with_context(|| format!("Folder '{subdir}' not found in {owner}/{repo}@{branch}"))
+}
+
+fn download_and_stage_subdir(
+    owner: &str,
+    repo: &str,
+    branch: &str,
+    subdir: &str,
+    remote_sha: &str,
+    work_dir: &Path,
+) -> Result<()> {
+    let tmp_root = std::env::temp_dir().join(format!("eduhoff-sync-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp_root);
+    fs::create_dir_all(&tmp_root)?;
+
+    let result = (|| -> Result<()> {
+        let tarball = tmp_root.join("repo.tar.gz");
+        let extracted = tmp_root.join("arch-setup");
+        fs::create_dir_all(&extracted)?;
+
+        let url = format!("https://codeload.github.com/{owner}/{repo}/tar.gz/refs/heads/{branch}");
+        let dl = Command::new("curl")
+            .args([
+                "-fsSL",
+                "--proto",
+                "=https",
+                "--tlsv1.2",
+                "--connect-timeout",
+                "10",
+                "--max-time",
+                "45",
+                "-H",
+                "User-Agent: eduhoff-arch-install",
+                "-o",
+                tarball.to_str().context("Non-UTF8 tarball path")?,
+                &url,
+            ])
+            .status()
+            .context("Failed to execute curl for tarball")?;
+
+        if !dl.success() {
+            bail!("Tarball download failed with {dl}");
+        }
+
+        let pattern = format!("*/{subdir}/*");
+        let unpack = Command::new("tar")
+            .args([
+                "-xzf",
+                tarball.to_str().context("Non-UTF8 tarball path")?,
+                "--no-same-owner",
+                "--strip-components=2",
+                "--wildcards",
+                "-C",
+                extracted.to_str().context("Non-UTF8 extract path")?,
+                &pattern,
+            ])
+            .status()
+            .context("Failed to execute tar")?;
+
+        if !unpack.success() {
+            bail!("tar extraction failed with {unpack}");
+        }
+
+        validate_scripts_tree(&extracted)?;
+        ensure_sh_executable(&extracted)?;
+        fs::write(extracted.join(TREE_SHA_FILE), format!("{remote_sha}\n"))?;
+
+        if work_dir.exists() {
+            fs::remove_dir_all(work_dir)?;
+        }
+        if let Some(parent) = work_dir.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::rename(&extracted, work_dir)?;
+        Ok(())
+    })();
+
+    let _ = fs::remove_dir_all(&tmp_root);
+    result
+}
+
+fn validate_scripts_tree(dir: &Path) -> Result<()> {
+    for rel in REQUIRED_SCRIPTS {
+        if !dir.join(rel).is_file() {
+            bail!("Downloaded arch-setup is missing required script: {rel}");
+        }
+    }
+    Ok(())
+}
+
+fn ensure_sh_executable(dir: &Path) -> Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            ensure_sh_executable(&path)?;
+        } else if path.extension().and_then(|e| e.to_str()) == Some("sh") {
+            let mut perms = fs::metadata(&path)?.permissions();
+            perms.set_mode(perms.mode() | 0o755);
+            fs::set_permissions(&path, perms)?;
+        }
+    }
+    Ok(())
+}
