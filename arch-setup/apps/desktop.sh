@@ -20,7 +20,7 @@ pac noctalia
 pac cinnamon xorg-server xorg-xinit
 
 # File Manager
-pac nemo nemo-fileroller nemo-preview file-roller gvfs tumbler  udisks2 ffmpegthumbs
+pac nemo nemo-fileroller file-roller gvfs tumbler  udisks2 ffmpegthumbs
 sudo systemctl enable --now udisks2.service
 
 # Display Manager
