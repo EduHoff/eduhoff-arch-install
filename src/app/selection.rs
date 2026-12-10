@@ -20,46 +20,61 @@ pub fn run(cfg: &mut InstallConfig) -> Result<StepNav> {
     print_section("5 / 6", "Scripts Selection, Editing & Dotfiles");
 
     if !cfg.scripts_work_dir.join("install/base.sh").is_file() {
-        print_info("Checking GitHub for updates to arch-setup/ scripts...");
-        match sync_scripts_from_github(&cfg.scripts_source_dir, &cfg.scripts_work_dir) {
-            SyncOutcome::UpdatedFromGithub { old_sha, new_sha } => {
-                let short_new = short_sha(&new_sha);
-                let short_old = old_sha
-                    .as_deref()
-                    .map(short_sha)
-                    .unwrap_or_else(|| "none".to_string());
-                print_ok(&format!(
-                    "Updated arch-setup/ from GitHub ({short_old} -> {short_new}) into {}",
-                    cfg.scripts_work_dir.display()
-                ));
+        if cfg.offline {
+            if !cfg.scripts_source_dir.is_dir() {
+                bail!(
+                    "Scripts directory '{}' not found. Pass --scripts-dir <PATH>.",
+                    cfg.scripts_source_dir.display()
+                );
             }
-            SyncOutcome::UpToDate { sha } => {
-                if !cfg.scripts_source_dir.is_dir() {
-                    bail!(
-                        "Scripts directory '{}' not found. Pass --scripts-dir <PATH>.",
-                        cfg.scripts_source_dir.display()
-                    );
+            copy_dir_all(&cfg.scripts_source_dir, &cfg.scripts_work_dir)?;
+            print_info(&format!(
+                "Offline mode (--offline): staged local scripts from {} into {}",
+                cfg.scripts_source_dir.display(),
+                cfg.scripts_work_dir.display()
+            ));
+        } else {
+            print_info("Checking GitHub for updates to arch-setup/ scripts...");
+            match sync_scripts_from_github(&cfg.scripts_source_dir, &cfg.scripts_work_dir) {
+                SyncOutcome::UpdatedFromGithub { old_sha, new_sha } => {
+                    let short_new = short_sha(&new_sha);
+                    let short_old = old_sha
+                        .as_deref()
+                        .map(short_sha)
+                        .unwrap_or_else(|| "none".to_string());
+                    print_ok(&format!(
+                        "Updated arch-setup/ from GitHub ({short_old} -> {short_new}) into {}",
+                        cfg.scripts_work_dir.display()
+                    ));
                 }
-                copy_dir_all(&cfg.scripts_source_dir, &cfg.scripts_work_dir)?;
-                print_ok(&format!(
-                    "Local ISO scripts are already up to date ({}). Staged in {}",
-                    short_sha(&sha),
-                    cfg.scripts_work_dir.display()
-                ));
-            }
-            SyncOutcome::FallbackLocal { reason } => {
-                print_warn(&format!("{reason}. Using local ISO fallback scripts."));
-                if !cfg.scripts_source_dir.is_dir() {
-                    bail!(
-                        "Fallback scripts directory '{}' not found. Pass --scripts-dir <PATH>.",
-                        cfg.scripts_source_dir.display()
-                    );
+                SyncOutcome::UpToDate { sha } => {
+                    if !cfg.scripts_source_dir.is_dir() {
+                        bail!(
+                            "Scripts directory '{}' not found. Pass --scripts-dir <PATH>.",
+                            cfg.scripts_source_dir.display()
+                        );
+                    }
+                    copy_dir_all(&cfg.scripts_source_dir, &cfg.scripts_work_dir)?;
+                    print_ok(&format!(
+                        "Local ISO scripts are already up to date ({}). Staged in {}",
+                        short_sha(&sha),
+                        cfg.scripts_work_dir.display()
+                    ));
                 }
-                copy_dir_all(&cfg.scripts_source_dir, &cfg.scripts_work_dir)?;
-                print_ok(&format!(
-                    "Staged local fallback scripts in {}",
-                    cfg.scripts_work_dir.display()
-                ));
+                SyncOutcome::FallbackLocal { reason } => {
+                    print_warn(&format!("{reason}. Using local ISO fallback scripts."));
+                    if !cfg.scripts_source_dir.is_dir() {
+                        bail!(
+                            "Fallback scripts directory '{}' not found. Pass --scripts-dir <PATH>.",
+                            cfg.scripts_source_dir.display()
+                        );
+                    }
+                    copy_dir_all(&cfg.scripts_source_dir, &cfg.scripts_work_dir)?;
+                    print_ok(&format!(
+                        "Staged local fallback scripts in {}",
+                        cfg.scripts_work_dir.display()
+                    ));
+                }
             }
         }
     } else {

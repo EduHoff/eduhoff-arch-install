@@ -99,6 +99,7 @@ pac grim slurp satty
 pac gnome-screenshot
 
 # Audio
+sudo pacman --noconfirm -Rdd jack2
 pac pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-jack rtkit pavucontrol
 systemctl --user enable --now pipewire.service pipewire-pulse.service wireplumber.service
 sudo systemctl enable --now rtkit-daemon.service

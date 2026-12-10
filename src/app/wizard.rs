@@ -1,7 +1,8 @@
 use anyhow::Result;
 
 use crate::app::{identity, partition, preflight, selection};
-use crate::core::config::{CliOptions, InstallConfig};
+use crate::cli::Cli;
+use crate::core::config::InstallConfig;
 use crate::sys::exe::{open_manual_shell, run_checked};
 use crate::sys::runner::{run_chroot_setup, run_pacstrap, stage_phase2};
 use crate::ui::prompts::{MenuOutcome, confirm, select_menu};
@@ -14,7 +15,7 @@ pub enum StepNav {
     Back,
 }
 
-pub fn run(cli: &CliOptions) -> Result<()> {
+pub fn run_with_cli(cli: &Cli) -> Result<()> {
     print_banner(cli.dry_run);
 
     let mut cfg = InstallConfig::from_cli(cli);

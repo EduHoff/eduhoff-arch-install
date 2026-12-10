@@ -4,27 +4,25 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
-use crate::core::config::{CliOptions, PostInstallManifest};
+use crate::cli::{Cli, PostInstallArgs};
+use crate::core::config::PostInstallManifest;
 use crate::sys::exe::{edit_file_in_editor, open_manual_shell};
 use crate::sys::runner::run_phase2_scripts;
 use crate::ui::prompts::{MenuOutcome, confirm, select_menu};
 use crate::ui::theme::{print_banner, print_info, print_ok, print_section, print_warn};
 
-pub fn run(cli: &CliOptions) -> Result<()> {
+pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
     print_banner(cli.dry_run);
     print_section("PHASE 2", "Post-Install Setup (First Boot)");
 
     let home = PathBuf::from(env::var("HOME").context("HOME environment variable is not set")?);
-    let manifest_path = cli
-        .manifest_path
-        .clone()
-        .unwrap_or_else(|| home.join(".eduhoff-postinstall/manifest.json"));
+    let (manifest_path, is_already_done) = resolve_manifest_path(&home, args.manifest.as_deref())?;
 
-    if !manifest_path.is_file() {
-        bail!(
-            "Post-install manifest not found at {}.",
+    if is_already_done {
+        print_info(&format!(
+            "Using completed manifest at {}",
             manifest_path.display()
-        );
+        ));
     }
 
     let bundle_dir = manifest_path
@@ -37,16 +35,28 @@ pub fn run(cli: &CliOptions) -> Result<()> {
     let manifest: PostInstallManifest =
         serde_json::from_str(&raw).context("Failed to parse post-install manifest.json")?;
 
-    print_info(&format!("User    : {}", manifest.username));
-    print_info(&format!("Scripts : {}", manifest.scripts.len()));
-    for s in &manifest.scripts {
+    let filtered_scripts = filter_scripts(
+        &manifest.scripts,
+        args.from.as_deref(),
+        args.only.as_deref(),
+    )?;
+
+    let effective_manifest = PostInstallManifest {
+        username: manifest.username.clone(),
+        dotfiles: manifest.dotfiles.clone(),
+        scripts: filtered_scripts,
+    };
+
+    print_info(&format!("User    : {}", effective_manifest.username));
+    print_info(&format!("Scripts : {}", effective_manifest.scripts.len()));
+    for s in &effective_manifest.scripts {
         println!("    - {}", s.display());
     }
     println!();
 
     loop {
         let items = vec![
-            "Run all scheduled post-install scripts now".to_string(),
+            "Run scheduled post-install scripts now".to_string(),
             "Edit a script before running".to_string(),
             "Skip for now (keep hook for next login)".to_string(),
         ];
@@ -54,7 +64,7 @@ pub fn run(cli: &CliOptions) -> Result<()> {
         match select_menu("Phase 2 actions:", &items, 0, false)? {
             MenuOutcome::Selected(0) => break,
             MenuOutcome::Selected(1) => {
-                let script_labels: Vec<String> = manifest
+                let script_labels: Vec<String> = effective_manifest
                     .scripts
                     .iter()
                     .map(|p| p.display().to_string())
@@ -62,7 +72,9 @@ pub fn run(cli: &CliOptions) -> Result<()> {
                 if let MenuOutcome::Selected(idx) =
                     select_menu("Select script to edit:", &script_labels, 0, true)?
                 {
-                    let target = bundle_dir.join("arch-setup").join(&manifest.scripts[idx]);
+                    let target = bundle_dir
+                        .join("arch-setup")
+                        .join(&effective_manifest.scripts[idx]);
                     if target.is_file() {
                         edit_file_in_editor(&target)?;
                     }
@@ -70,7 +82,7 @@ pub fn run(cli: &CliOptions) -> Result<()> {
             }
             MenuOutcome::Selected(2) | MenuOutcome::Back => {
                 print_info(
-                    "Post-install deferred. Run 'eduhoff-arch-install --post-install' anytime.",
+                    "Post-install deferred. Run 'eduhoff-arch-install post-install' anytime.",
                 );
                 return Ok(());
             }
@@ -79,9 +91,15 @@ pub fn run(cli: &CliOptions) -> Result<()> {
         }
     }
 
-    run_phase2_scripts(&manifest, &bundle_dir, cli.dry_run)?;
+    run_phase2_scripts(&effective_manifest, &bundle_dir, cli.dry_run)?;
 
-    if !cli.dry_run {
+    if cli.dry_run {
+        print_ok("[DRY-RUN] Phase 2 simulation finished.");
+    } else if args.only.is_some() {
+        print_ok("Single-script run (--only) completed. Manifest and hook were preserved.");
+    } else if is_already_done {
+        print_ok("Re-run from manifest.done.json completed.");
+    } else {
         cleanup_postinstall_hook(&home, &manifest_path)?;
         print_ok("Post-install completed and first-login hook removed.");
         if confirm(
@@ -92,11 +110,80 @@ pub fn run(cli: &CliOptions) -> Result<()> {
                 .arg("reboot")
                 .status();
         }
-    } else {
-        print_ok("[DRY-RUN] Phase 2 simulation finished.");
     }
 
     Ok(())
+}
+
+fn resolve_manifest_path(home: &Path, explicit: Option<&Path>) -> Result<(PathBuf, bool)> {
+    if let Some(path) = explicit {
+        if !path.is_file() {
+            bail!("Post-install manifest not found at {}.", path.display());
+        }
+        let is_done = path.file_name().and_then(|n| n.to_str()) == Some("manifest.done.json");
+        return Ok((path.to_path_buf(), is_done));
+    }
+
+    let primary = home.join(".eduhoff-postinstall/manifest.json");
+    if primary.is_file() {
+        return Ok((primary, false));
+    }
+
+    let done = home.join(".eduhoff-postinstall/manifest.done.json");
+    if done.is_file() {
+        return Ok((done, true));
+    }
+
+    bail!(
+        "Post-install manifest not found at {} (nor {}).",
+        primary.display(),
+        done.display()
+    );
+}
+
+fn script_matches(path: &Path, query: &str) -> bool {
+    path.to_string_lossy() == query || path.file_name().and_then(|n| n.to_str()) == Some(query)
+}
+
+fn filter_scripts(
+    scripts: &[PathBuf],
+    from: Option<&str>,
+    only: Option<&str>,
+) -> Result<Vec<PathBuf>> {
+    if let Some(target) = only {
+        let matched: Vec<PathBuf> = scripts
+            .iter()
+            .filter(|p| script_matches(p, target))
+            .cloned()
+            .collect();
+        if matched.is_empty() {
+            bail!(
+                "Script '{target}' not found in manifest. Available: {}",
+                format_script_list(scripts)
+            );
+        }
+        return Ok(matched);
+    }
+
+    if let Some(target) = from {
+        let Some(pos) = scripts.iter().position(|p| script_matches(p, target)) else {
+            bail!(
+                "Script '{target}' not found in manifest. Available: {}",
+                format_script_list(scripts)
+            );
+        };
+        return Ok(scripts[pos..].to_vec());
+    }
+
+    Ok(scripts.to_vec())
+}
+
+fn format_script_list(scripts: &[PathBuf]) -> String {
+    scripts
+        .iter()
+        .map(|p| p.display().to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn cleanup_postinstall_hook(home: &Path, manifest_path: &Path) -> Result<()> {
@@ -128,4 +215,49 @@ fn cleanup_postinstall_hook(home: &Path, manifest_path: &Path) -> Result<()> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_scripts() -> Vec<PathBuf> {
+        vec![
+            PathBuf::from("install/base.sh"),
+            PathBuf::from("install/dotfiles.sh"),
+            PathBuf::from("apps/desktop.sh"),
+            PathBuf::from("apps/cli.sh"),
+        ]
+    }
+
+    #[test]
+    fn filters_from_script_by_relative_path_or_filename() {
+        let all = sample_scripts();
+
+        let by_path = filter_scripts(&all, Some("apps/desktop.sh"), None).unwrap();
+        assert_eq!(
+            by_path,
+            vec![
+                PathBuf::from("apps/desktop.sh"),
+                PathBuf::from("apps/cli.sh")
+            ]
+        );
+
+        let by_name = filter_scripts(&all, Some("desktop.sh"), None).unwrap();
+        assert_eq!(by_name, by_path);
+    }
+
+    #[test]
+    fn filters_only_single_script() {
+        let all = sample_scripts();
+        let res = filter_scripts(&all, None, Some("apps/desktop.sh")).unwrap();
+        assert_eq!(res, vec![PathBuf::from("apps/desktop.sh")]);
+    }
+
+    #[test]
+    fn errors_when_requested_script_is_missing() {
+        let all = sample_scripts();
+        assert!(filter_scripts(&all, Some("apps/nonexistent.sh"), None).is_err());
+        assert!(filter_scripts(&all, None, Some("apps/nonexistent.sh")).is_err());
+    }
 }

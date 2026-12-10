@@ -166,7 +166,7 @@ pub fn stage_phase2(cfg: &InstallConfig) -> Result<()> {
 # --- EDUHOFF_POSTINSTALL_HOOK ---
 if [[ -f "$HOME/.eduhoff-postinstall/manifest.json" && -z "${EDUHOFF_POSTINSTALL_RUNNING:-}" ]]; then
     export EDUHOFF_POSTINSTALL_RUNNING=1
-    eduhoff-arch-install --post-install
+    eduhoff-arch-install post-install
 fi
 # --- END_EDUHOFF_POSTINSTALL_HOOK ---
 "#;
@@ -176,7 +176,6 @@ fi
             .open(&bash_profile)?;
         file.write_all(hook.as_bytes())?;
     }
-
     let chown_target = format!("{}:users", cfg.user.username);
     let home_in_chroot = format!("/home/{}", cfg.user.username);
     run_checked(

@@ -2,74 +2,10 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::cli::Cli;
 use crate::core::storage::DiskPlan;
 
-#[derive(Debug, Clone)]
-pub struct CliOptions {
-    pub dry_run: bool,
-    pub post_install: bool,
-    pub scripts_dir: PathBuf,
-    pub manifest_path: Option<PathBuf>,
-}
-
-impl CliOptions {
-    pub fn from_env() -> Result<Self, String> {
-        let mut dry_run = false;
-        let mut post_install = false;
-        let mut scripts_dir = default_scripts_dir();
-        let mut manifest_path = None;
-
-        let mut args = std::env::args().skip(1);
-        while let Some(arg) = args.next() {
-            match arg.as_str() {
-                "--dry-run" => dry_run = true,
-                "--post-install" => post_install = true,
-                "--scripts-dir" => {
-                    let val = args
-                        .next()
-                        .ok_or_else(|| "--scripts-dir requires a path".to_string())?;
-                    scripts_dir = PathBuf::from(val);
-                }
-                "--manifest" => {
-                    let val = args
-                        .next()
-                        .ok_or_else(|| "--manifest requires a path".to_string())?;
-                    manifest_path = Some(PathBuf::from(val));
-                }
-                "-h" | "--help" => return Err(Self::help_text()),
-                other => {
-                    return Err(format!(
-                        "Unknown argument: {other}\n\n{}",
-                        Self::help_text()
-                    ));
-                }
-            }
-        }
-
-        Ok(Self {
-            dry_run,
-            post_install,
-            scripts_dir,
-            manifest_path,
-        })
-    }
-
-    pub fn help_text() -> String {
-        [
-            "Usage: eduhoff-arch-install [OPTIONS]",
-            "",
-            "Options:",
-            "  --dry-run              Simulate the entire flow without modifying disks or running scripts",
-            "  --post-install         Run Phase 2 (post-boot) from the saved manifest",
-            "  --scripts-dir <DIR>    Directory containing arch-setup (default: ./arch-setup or /usr/local/share/arch-setup)",
-            "  --manifest <FILE>      Custom path to the Phase 2 JSON manifest",
-            "  -h, --help             Show this help message",
-        ]
-        .join("\n")
-    }
-}
-
-fn default_scripts_dir() -> PathBuf {
+pub fn default_scripts_dir() -> PathBuf {
     let local = PathBuf::from("./arch-setup");
     if local.is_dir() {
         return local;
@@ -128,6 +64,7 @@ impl Default for DotfilesSource {
 #[derive(Debug, Clone)]
 pub struct InstallConfig {
     pub dry_run: bool,
+    pub offline: bool,
     pub portable: bool,
     pub target_mount: PathBuf,
     pub scripts_source_dir: PathBuf,
@@ -139,15 +76,24 @@ pub struct InstallConfig {
 }
 
 impl InstallConfig {
-    pub fn from_cli(cli: &CliOptions) -> Self {
+    pub fn from_cli(cli: &Cli) -> Self {
+        let dotfiles = if cli.skip_dotfiles {
+            DotfilesSource::Skip
+        } else if let Some(url) = &cli.dotfiles_url {
+            DotfilesSource::GitHub(url.clone())
+        } else {
+            DotfilesSource::default()
+        };
+
         Self {
             dry_run: cli.dry_run,
+            offline: cli.offline,
             portable: false,
             target_mount: PathBuf::from("/mnt"),
-            scripts_source_dir: cli.scripts_dir.clone(),
+            scripts_source_dir: cli.scripts_dir.clone().unwrap_or_else(default_scripts_dir),
             scripts_work_dir: PathBuf::from("/tmp/eduhoff-arch-setup"),
             user: UserConfig::default(),
-            dotfiles: DotfilesSource::default(),
+            dotfiles,
             selected_post_scripts: Vec::new(),
             disk_plan: None,
         }
