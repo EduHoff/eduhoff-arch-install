@@ -5,6 +5,8 @@ set -euo pipefail
 
 pac() { sudo pacman --needed --noconfirm -S "$@"; }
 
-# nftables
 pac nftables
+if [[ -f /etc/nftables.conf ]]; then
+    sudo nft -c -f /etc/nftables.conf
+fi
 sudo systemctl enable --now nftables.service

@@ -6,11 +6,15 @@ set -euo pipefail
 pac() { sudo pacman --needed --noconfirm -S "$@"; }
 
 pac waydroid
-sudo waydroid init -s GAPPS
+
+if [[ ! -f /var/lib/waydroid/waydroid.cfg ]]; then
+    sudo waydroid init -s GAPPS
+fi
+
 sudo systemctl enable --now waydroid-container.service
-waydroid prop set persist.waydroid.multi_windows true
+sleep 2
+waydroid prop set persist.waydroid.multi_windows true || true
 sudo systemctl restart waydroid-container.service
 
 # Note: https://www.google.com/android/uncertified
 # sudo waydroid shell -- sh -c "sqlite3 /data/data/*/*/gservices.db 'select value from main where name = \"android_id\";'"
-

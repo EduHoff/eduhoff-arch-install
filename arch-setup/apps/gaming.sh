@@ -8,26 +8,25 @@ aur() { yay --needed --noconfirm -S "$@"; }
 fpk() { flatpak install -y flathub "$@"; }
 
 # Steam
-# ver se é possível
-pac vulkan-radeon lib32-vulkan-radeon steam
+if ! pacman-conf --repo-list 2>/dev/null | grep -qx 'multilib'; then
+    sudo sed -i '/^#\[multilib\]/,/^#Include = \/etc\/pacman.d\/mirrorlist/ s/^#//' /etc/pacman.conf
+fi
+sudo pacman -Sy --noconfirm
 
-'''
-:: There are 13 providers available for lib32-vulkan-driver:
-:: Repository multilib
-   1) lib32-nvidia-utils
-   2) lib32-vulkan-asahi
-   3) lib32-vulkan-broadcom
-   4) lib32-vulkan-dzn
-   5) lib32-vulkan-freedreno
-   6) lib32-vulkan-gfxstream
-   7) lib32-vulkan-intel
-   8) lib32-vulkan-nouveau
-   9) lib32-vulkan-panfrost
-   10) lib32-vulkan-powervr
-   11) lib32-vulkan-radeon
-   12) lib32-vulkan-swrast
-   13) lib32-vulkan-virtio
-'''
+gpu_info="$(lspci -nn 2>/dev/null | grep -iE 'VGA|3D|Display' || true)"
+vulkan_pkgs=()
+if grep -qiE 'AMD|ATI|Radeon' <<< "$gpu_info"; then
+    vulkan_pkgs=(vulkan-radeon lib32-vulkan-radeon)
+elif grep -qi 'NVIDIA' <<< "$gpu_info"; then
+    vulkan_pkgs=(nvidia-utils lib32-nvidia-utils)
+elif grep -qi 'Intel' <<< "$gpu_info"; then
+    vulkan_pkgs=(vulkan-intel lib32-vulkan-intel)
+elif grep -qi 'Virtio' <<< "$gpu_info"; then
+    vulkan_pkgs=(vulkan-virtio lib32-vulkan-virtio vulkan-swrast lib32-vulkan-swrast)
+else
+    vulkan_pkgs=(vulkan-swrast lib32-vulkan-swrast)
+fi
+pac "${vulkan_pkgs[@]}" steam
 
 # Protonup-qt
 aur protonup-qt
@@ -41,20 +40,29 @@ aur osu-lazer-bin
 # opentabletdriver
 aur opentabletdriver
 sudo mkinitcpio -P
-sudo rmmod wacom hid_uclogic
-systemctl --user enable --now opentabletdriver.service
-sudo loginctl enable-linger eduhoff #Não lembro porque esse comando é importante ou porque precisa ficar separado
+sudo modprobe -r wacom hid_uclogic 2>/dev/null || true
+sudo loginctl enable-linger "$USER"
+systemctl --user enable --now opentabletdriver.service || true
 
 # Prismlauncher (Minecraft)
 pac prismlauncher glfw-wayland
 
 # Hytale
-# primeiro preciso verificar se o hytale já está intsaldo e o comando manual para instalar um flatpak e depois remover o flatpak para não ficar lixo
-curl -LO https://launcher.hytale.com/builds/release/linux/amd64/hytale-launcher-latest.flatpak
-fpk hytale-launcher-latest.flatpak
+if ! flatpak list --app --columns=application 2>/dev/null | grep -qi 'hytale'; then
+    (
+        tmp_dir="$(mktemp -d)"
+        trap 'rm -rf -- "$tmp_dir"' EXIT
+        if curl -fsSL -o "$tmp_dir/hytale-launcher-latest.flatpak" \
+            "https://launcher.hytale.com/builds/release/linux/amd64/hytale-launcher-latest.flatpak"; then
+            flatpak install -y --noninteractive "$tmp_dir/hytale-launcher-latest.flatpak"
+        else
+            printf 'Warning: Failed to download Hytale launcher.\n' >&2
+        fi
+    )
+fi
 
 # Sober (Roblox)
-fpk install flathub org.vinegarhq.Sober
+fpk org.vinegarhq.Sober
 
 # libresplit
 # Note: https://github.com/LibreSplit/LibreSplit-resources
@@ -65,8 +73,7 @@ aur theclicker
 sudo usermod -aG input $USER
 
 # Tinytask
-https://github.com/burlone0/TinyTask-Linux
-# PRECISO AINDA VERIFICAR COMO EU INSTALEI ISSO E AUTOMATIZAR
+# https://github.com/burlone0/TinyTask-Linux
 
 # Anki
 pac anki

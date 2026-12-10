@@ -23,23 +23,15 @@ pac cinnamon xorg-server xorg-xinit
 pac nemo nemo-fileroller nemo-preview file-roller gvfs tumbler  udisks2 ffmpegthumbs
 sudo systemctl enable --now udisks2.service
 
-if command -v gsettings >/dev/null 2>&1 && [[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]]; then
-    gsettings set org.cinnamon.desktop.default-applications.terminal exec 'kitty'
-    gsettings set org.gnome.desktop.default-applications.terminal exec 'kitty'
-fi
-
 # Display Manager
 pac greetd greetd-tuigreet
-
-# NOTA: Essa parte vai ser necessário copiar os dotfiles do ~/.dotfiles
-# Certamente esses comandos vão ser modificados
 
 sudo mkdir -p /var/cache/tuigreet
 sudo chown greeter:greeter /var/cache/tuigreet
 sudo chmod 0755 /var/cache/tuigreet
 
 sudo usermod -aG video,input greeter
-sudo systemctl enable --now greetd
+sudo systemctl enable greetd
 
 # App Launcher
 pac wofi
@@ -61,7 +53,21 @@ aur ttf-ms-aptos-core
 pac xdg-user-dirs
 
 # Theming (GTK)
-pac nwg-look
+pac nwg-look gsettings-desktop-schemas
+
+if command -v gsettings >/dev/null 2>&1 && [[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]]; then
+    schemas="$(gsettings list-schemas 2>/dev/null || true)"
+    if grep -qx 'org.gnome.desktop.interface' <<< "$schemas"; then
+        gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark'
+        gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
+    fi
+    if grep -qx 'org.cinnamon.desktop.default-applications.terminal' <<< "$schemas"; then
+        gsettings set org.cinnamon.desktop.default-applications.terminal exec 'kitty'
+    fi
+    if grep -qx 'org.gnome.desktop.default-applications.terminal' <<< "$schemas"; then
+        gsettings set org.gnome.desktop.default-applications.terminal exec 'kitty'
+    fi
+fi
 
 # Qt Wayland Support
 pac qt5-wayland qt6-wayland

@@ -15,13 +15,13 @@ pac bitwarden bitwarden-cli
 # ClamAV
 pac clamav clamtk
 sudo chmod 755 /var/lib/clamav
-sudo systemctl stop clamav-freshclam.service 2>/dev/null
+sudo systemctl stop clamav-freshclam.service 2>/dev/null || true
 sudo freshclam
 sudo systemctl enable --now clamav-freshclam.service
 
 # KDE Connect
 pac kdeconnect sshfs
-sudo systemctl restart nftables
+systemctl is-active --quiet nftables && sudo systemctl restart nftables || true
 
 # lynis
 pac lynis

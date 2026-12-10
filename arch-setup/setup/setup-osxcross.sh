@@ -1,6 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
+[[ $EUID -ne 0 ]] || { printf '%s: Cannot be root\n' "${0##*/}" >&2; exit 1; }
+
 pac() { sudo pacman --needed --noconfirm -S "$@"; }
 
 SDK_VERSION="13.3"
@@ -9,10 +11,10 @@ SDK_URL="https://github.com/joseluisq/macosx-sdks/releases/download/${SDK_VERSIO
 INSTALL_DIR="/opt/osxcross"
 
 echo "==> Installing required Arch Linux dependencies..."
-pac base-devel clang cmake git patch libxml2 python zlib xz
+pac base-devel clang cmake git patch libxml2 python zlib xz curl
 
 echo "==> Preparing installation directory at ${INSTALL_DIR}..."
-if [ ! -d "$INSTALL_DIR" ]; then
+if [[ ! -d "$INSTALL_DIR/.git" ]]; then
     sudo git clone https://github.com/tpoechtrager/osxcross.git "$INSTALL_DIR"
 fi
 
@@ -20,40 +22,32 @@ sudo chown -R "$USER:" "$INSTALL_DIR"
 cd "$INSTALL_DIR"
 
 echo "==> Downloading macOS SDK ${SDK_VERSION}..."
-if [ ! -f "tarballs/${SDK_TARBALL}" ]; then
-    curl -L -o "tarballs/${SDK_TARBALL}" "$SDK_URL"
+if [[ ! -f "tarballs/${SDK_TARBALL}" ]]; then
+    curl -fsSL -o "tarballs/${SDK_TARBALL}" "$SDK_URL"
 fi
 
-echo "==> Compiling OSXCross..."
-UNATTENDED=1 ./build.sh
+if [[ ! -x "$INSTALL_DIR/target/bin/o64-clang" ]]; then
+    echo "==> Compiling OSXCross..."
+    UNATTENDED=1 ./build.sh
+else
+    echo "==> OSXCross already built, skipping compilation."
+fi
 
-if command -v rustup >/dev/null 2>&1 && rustup show active-toolchain >/dev/null 2>&1; then
+echo "==> Checking Rust / Rustup installation..."
+if command -v rustup >/dev/null 2>&1; then
+    if ! rustup show active-toolchain >/dev/null 2>&1; then
+        echo "==> Setting default Rust toolchain to stable..."
+        rustup default stable
+    fi
     echo "==> Adding Apple cross-compilation targets to Rustup..."
     rustup target add x86_64-apple-darwin
     rustup target add aarch64-apple-darwin
-else
-    echo "Rustup/toolchain not configured yet, skipping Rust targets..."
-fi
 
-echo "==> Adding OSXCross binaries and CC environment variables to ~/.bashrc..."
-if [[ ":$PATH:" != *":/opt/osxcross/target/bin:"* ]] && ! grep -q '/opt/osxcross/target/bin' ~/.bashrc; then
-    cat << 'EOF' >> ~/.bashrc
-
-export PATH="/opt/osxcross/target/bin:$PATH"
-export CC_x86_64_apple_darwin=o64-clang
-export CC_aarch64_apple_darwin=oa64-clang
-export CXX_x86_64_apple_darwin=o64-clang++
-export CXX_aarch64_apple_darwin=oa64-clang++
-EOF
-else
-    echo "OSXCross configuration already present in ~/.bashrc, skipping..."
-fi
-
-echo "==> Configuring Cargo target linkers (~/.cargo/config.toml)..."
-mkdir -p ~/.cargo
-
-if [ ! -f ~/.cargo/config.toml ] || ! grep -q '\[target.x86_64-apple-darwin\]' ~/.cargo/config.toml; then
-    cat << 'EOF' >> ~/.cargo/config.toml
+    echo "==> Configuring Cargo target linkers (~/.cargo/config.toml)..."
+    mkdir -p "$HOME/.cargo"
+    touch "$HOME/.cargo/config.toml"
+    if ! grep -q '\[target\.x86_64-apple-darwin\]' "$HOME/.cargo/config.toml"; then
+        cat << 'EOF' >> "$HOME/.cargo/config.toml"
 
 [target.x86_64-apple-darwin]
 linker = "o64-clang"
@@ -61,10 +55,22 @@ linker = "o64-clang"
 [target.aarch64-apple-darwin]
 linker = "oa64-clang"
 EOF
-    echo "Cargo linkers appended successfully."
+    fi
 else
-    echo "Cargo macOS targets already configured in ~/.cargo/config.toml, skipping..."
+    echo "==> Rustup is not installed; skipping Rust targets and ~/.cargo/config.toml."
 fi
 
-echo "==> Setup completed successfully!"
+echo "==> Adding OSXCross binaries and CC environment variables to ~/.bashrc..."
+touch "$HOME/.bashrc"
+if ! grep -q '/opt/osxcross/target/bin' "$HOME/.bashrc"; then
+    cat << 'EOF' >> "$HOME/.bashrc"
 
+export PATH="/opt/osxcross/target/bin:$PATH"
+export CC_x86_64_apple_darwin=o64-clang
+export CC_aarch64_apple_darwin=oa64-clang
+export CXX_x86_64_apple_darwin=o64-clang++
+export CXX_aarch64_apple_darwin=oa64-clang++
+EOF
+fi
+
+echo "==> OSXCross setup completed!"

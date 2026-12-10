@@ -18,6 +18,7 @@ fi
 
 # Flatpak
 pac flatpak
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
 # Curl
 pac curl
@@ -54,8 +55,8 @@ sudo reflector --country Brazil --age 12 --protocol https --sort rate --save /et
 
 # GNU Stow
 pac stow
-if [[ ! -d "$HOME/.dotfiles/.git" ]]; then
-    git clone https://github.com/EduHoff/eduhoff-dotfiles.git "$HOME/.dotfiles"
+if [[ -n "${EDUHOFF_DOTFILES_URL:-}" && ! -d "$HOME/.dotfiles/.git" ]]; then
+    git clone "$EDUHOFF_DOTFILES_URL" "$HOME/.dotfiles"
 fi
 
 # Arch-install

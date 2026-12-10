@@ -66,5 +66,24 @@ aur ollama-lab-bin
 ollama pull qwen2.5-coder:7b
 ollama pull deepseek-r1:8b
 
-# Mariadb
+# DBeaver
+pac dbeaver
 
+# Mariadb
+pac mariadb
+if [[ ! -d /var/lib/mysql/mysql ]]; then
+    sudo mariadb-install-db --user=mysql --basedir=/usr --datadir=/var/lib/mysql
+fi
+sudo systemctl enable --now mariadb.service
+
+printf '\n==> MariaDB root password (leave empty to keep default unix_socket auth): '
+read -rsp '' db_pass
+printf '\n'
+if [[ -n "$db_pass" ]]; then
+    db_pass_escaped="${db_pass//\'/\'\'}"
+    sudo mariadb <<EOF
+ALTER USER 'root'@'localhost' IDENTIFIED VIA mysql_native_password USING PASSWORD('${db_pass_escaped}');
+FLUSH PRIVILEGES;
+EOF
+    printf 'MariaDB root password updated.\n'
+fi

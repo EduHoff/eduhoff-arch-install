@@ -5,6 +5,6 @@ set -euo pipefail
 
 pac() { sudo pacman --needed --noconfirm -S "$@"; }
 
-pac docker docker-compose
-sudo usermod -aG docker $USER
+pac docker docker-compose docker-buildx
+sudo usermod -aG docker "$USER"
 sudo systemctl enable --now docker.service

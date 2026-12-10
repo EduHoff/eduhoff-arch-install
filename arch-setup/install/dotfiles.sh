@@ -6,7 +6,7 @@ set -euo pipefail
 pac() { sudo pacman --needed --noconfirm -S "$@"; }
 
 DOTFILES="$HOME/.dotfiles"
-REPO_URL="https://github.com/EduHoff/eduhoff-dotfiles.git"
+REPO_URL="${EDUHOFF_DOTFILES_URL:-https://github.com/EduHoff/eduhoff-dotfiles.git}"
 
 pac git stow
 
@@ -66,11 +66,6 @@ stow_pkg wofi
 # GTK (nwg-look)
 stow_pkg gtk
 
-if command -v gsettings >/dev/null 2>&1 && [[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]]; then
-    gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark'
-    gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
-fi
-
 # Greetd
 install_sysfile etc/greetd/config.toml
 
@@ -91,9 +86,15 @@ install_sysfile etc/my.cnf.d/server.cnf
 
 # Pacman
 install_sysfile etc/pacman.conf
+sudo pacman -Sy --noconfirm
 
 # GRUB
 # Note: regenerate with "sudo grub-mkconfig -o /boot/grub/grub.cfg" after changes
 install_sysfile etc/default/grub
+if [[ -f /boot/grub/grub.cfg ]]; then
+    sudo grub-mkconfig -o /boot/grub/grub.cfg
+fi
 
-sudo sysctl --system >/dev/null
+if ! systemd-detect-virt --chroot >/dev/null 2>&1; then
+    sudo sysctl -e --system >/dev/null || true
+fi

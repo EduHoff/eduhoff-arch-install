@@ -1,18 +1,33 @@
-use dialoguer::{Select, theme::ColorfulTheme};
+use std::process::ExitCode;
 
-fn main() {
-    let items = vec!["foo", "bar", "baz"];
+use eduhoff_arch_install::app::{post_install, wizard};
+use eduhoff_arch_install::core::config::CliOptions;
+use eduhoff_arch_install::ui::theme::print_error;
 
-    let selection = Select::with_theme(&ColorfulTheme::default())
-        .with_prompt("Make your choose!")
-        .items(&items)
-        .default(0)
-        .max_length(7)
-        .interact_opt()
-        .expect("Fail to selection");
+fn main() -> ExitCode {
+    let cli = match CliOptions::from_env() {
+        Ok(opts) => opts,
+        Err(msg) => {
+            if msg.starts_with("Usage:") {
+                println!("{msg}");
+                return ExitCode::SUCCESS;
+            }
+            eprintln!("{msg}");
+            return ExitCode::FAILURE;
+        }
+    };
 
-    match selection {
-        Some(choose) => println!("You choose {}", items[choose]),
-        None => println!("You choose none"),
+    let result = if cli.post_install {
+        post_install::run(&cli)
+    } else {
+        wizard::run(&cli)
+    };
+
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            print_error(&format!("{err:#}"));
+            ExitCode::FAILURE
+        }
     }
 }
