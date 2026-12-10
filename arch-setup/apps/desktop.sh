@@ -16,11 +16,11 @@ pac niri
 # Noctalia
 pac noctalia
 
-# Cinnamon Essencial (x11)
-pac cinnamon xorg-server xorg-xinit
+# XFCE Essencial (x11)
+pac xfce4 xorg-server xorg-xinit
 
-# File Manager
-pac nemo nemo-fileroller file-roller gvfs tumbler  udisks2 ffmpegthumbs
+# File Manager (Thunar)
+pac thunar thunar-archive-plugin thunar-volman file-roller gvfs gvfs-mtp tumbler ffmpegthumbnailer udisks2
 sudo systemctl enable --now udisks2.service
 
 # Display Manager
@@ -61,13 +61,13 @@ if command -v gsettings >/dev/null 2>&1 && [[ -n "${DBUS_SESSION_BUS_ADDRESS:-}"
         gsettings set org.gnome.desktop.interface gtk-theme 'Adwaita-dark'
         gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark'
     fi
-    if grep -qx 'org.cinnamon.desktop.default-applications.terminal' <<< "$schemas"; then
-        gsettings set org.cinnamon.desktop.default-applications.terminal exec 'kitty'
-    fi
     if grep -qx 'org.gnome.desktop.default-applications.terminal' <<< "$schemas"; then
         gsettings set org.gnome.desktop.default-applications.terminal exec 'kitty'
     fi
 fi
+
+mkdir -p "$HOME/.config/xfce4"
+printf 'TerminalEmulator=kitty\n' > "$HOME/.config/xfce4/helpers.rc"
 
 # Qt Wayland Support
 pac qt5-wayland qt6-wayland
@@ -96,10 +96,13 @@ pac swaylock
 
 # Screenshot
 pac grim slurp satty
-pac gnome-screenshot
+pac xfce4-screenshooter
 
 # Audio
-sudo pacman --noconfirm -Rdd jack2
+if pacman -Qi jack2 >/dev/null 2>&1; then
+    sudo pacman --noconfirm -Rdd jack2
+fi
+
 pac pipewire wireplumber pipewire-pulse pipewire-alsa pipewire-jack rtkit pavucontrol
 systemctl --user enable --now pipewire.service pipewire-pulse.service wireplumber.service
 sudo systemctl enable --now rtkit-daemon.service
