@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use anyhow::Result;
 use clap::Parser;
 
-use eduhoff_arch_install::app::{post_install, wizard};
+use eduhoff_arch_install::app::{maintain, post_install, wizard};
 use eduhoff_arch_install::cli::{Cli, Commands};
 use eduhoff_arch_install::core::config::default_scripts_dir;
 use eduhoff_arch_install::core::hardware::PreflightStatus;
@@ -20,6 +20,8 @@ fn main() -> Result<()> {
     match &cli.command {
         None | Some(Commands::Install) => wizard::run_with_cli(&cli),
         Some(Commands::PostInstall(args)) => post_install::run_with_cli(&cli, args),
+        Some(Commands::Update(args)) => maintain::run_update(&cli, args),
+        Some(Commands::Add(args)) => maintain::run_add(&cli, args),
         Some(Commands::Probe) => run_probe(&cli),
         Some(Commands::Sync { work_dir }) => run_sync(&cli, work_dir.as_deref()),
     }

@@ -1,4 +1,5 @@
 pub mod identity;
+pub mod maintain;
 pub mod partition;
 pub mod post_install;
 pub mod preflight;

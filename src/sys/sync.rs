@@ -120,13 +120,21 @@ fn download_and_stage_subdir(
     remote_sha: &str,
     work_dir: &Path,
 ) -> Result<()> {
-    let tmp_root = std::env::temp_dir().join(format!("eduhoff-sync-{}", std::process::id()));
+    let parent = match work_dir.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    fs::create_dir_all(parent)
+        .with_context(|| format!("Failed to create parent directory {}", parent.display()))?;
+
+    let tmp_root = parent.join(format!(".eduhoff-sync-tmp-{}", std::process::id()));
     let _ = fs::remove_dir_all(&tmp_root);
     fs::create_dir_all(&tmp_root)?;
 
     let result = (|| -> Result<()> {
         let tarball = tmp_root.join("repo.tar.gz");
         let extracted = tmp_root.join("arch-setup");
+        let backup = tmp_root.join("previous");
         fs::create_dir_all(&extracted)?;
 
         let url = format!("https://codeload.github.com/{owner}/{repo}/tar.gz/refs/heads/{branch}");
@@ -176,13 +184,25 @@ fn download_and_stage_subdir(
         ensure_sh_executable(&extracted)?;
         fs::write(extracted.join(TREE_SHA_FILE), format!("{remote_sha}\n"))?;
 
-        if work_dir.exists() {
-            fs::remove_dir_all(work_dir)?;
+        let had_existing = work_dir.exists();
+        if had_existing {
+            fs::rename(work_dir, &backup).with_context(|| {
+                format!(
+                    "Failed to move existing {} to temporary backup",
+                    work_dir.display()
+                )
+            })?;
         }
-        if let Some(parent) = work_dir.parent() {
-            fs::create_dir_all(parent)?;
+
+        if let Err(err) = fs::rename(&extracted, work_dir) {
+            if had_existing {
+                let _ = fs::rename(&backup, work_dir);
+            }
+            return Err(err).with_context(|| {
+                format!("Failed to stage synced scripts into {}", work_dir.display())
+            });
         }
-        fs::rename(&extracted, work_dir)?;
+
         Ok(())
     })();
 

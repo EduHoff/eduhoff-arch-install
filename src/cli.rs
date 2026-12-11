@@ -20,8 +20,8 @@ pub struct Cli {
     #[arg(long, value_name = "DIR", global = true)]
     pub scripts_dir: Option<PathBuf>,
 
-    /// Skip GitHub tree SHA check and force the local fallback scripts
-    #[arg(long)]
+    /// Skip GitHub network checks and use local files only
+    #[arg(long, global = true)]
     pub offline: bool,
 
     /// Pre-fill dotfiles Git repository URL
@@ -43,6 +43,12 @@ pub enum Commands {
 
     /// Run or resume Phase 2 post-install scripts on the installed system
     PostInstall(PostInstallArgs),
+
+    /// Update local arch-setup scripts and/or dotfiles from GitHub
+    Update(UpdateArgs),
+
+    /// Install additional optional scripts after initial setup
+    Add(AddArgs),
 
     /// Print detected firmware (UEFI/BIOS), CPU/GPU, and block devices without modifying anything
     Probe,
@@ -68,6 +74,48 @@ pub struct PostInstallArgs {
     /// Run only a single script from the queue (e.g. apps/desktop.sh)
     #[arg(long, value_name = "SCRIPT", conflicts_with = "from")]
     pub only: Option<String>,
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct UpdateArgs {
+    /// Update only the local arch-setup/ scripts via GitHub tree SHA
+    #[arg(long)]
+    pub scripts: bool,
+
+    /// Update only ~/.dotfiles (git pull + re-run install/dotfiles.sh)
+    #[arg(long)]
+    pub dotfiles: bool,
+
+    /// Pull ~/.dotfiles without re-running install/dotfiles.sh
+    #[arg(long)]
+    pub no_apply: bool,
+
+    /// Override post-install bundle directory (defaults to ~/.eduhoff-postinstall)
+    #[arg(long, value_name = "DIR")]
+    pub bundle_dir: Option<PathBuf>,
+
+    /// Override local dotfiles repository directory (defaults to ~/.dotfiles)
+    #[arg(long, value_name = "DIR")]
+    pub dotfiles_dir: Option<PathBuf>,
+}
+
+#[derive(Args, Debug, Clone)]
+pub struct AddArgs {
+    /// Scripts to install (e.g. setup/docker.sh, gaming.sh, gaming). Omit to pick interactively
+    #[arg(value_name = "SCRIPT")]
+    pub scripts: Vec<String>,
+
+    /// Sync arch-setup/ scripts from GitHub before listing or running
+    #[arg(short = 'u', long)]
+    pub update: bool,
+
+    /// Include mandatory install/ scripts in the interactive selector
+    #[arg(short = 'a', long)]
+    pub all: bool,
+
+    /// Override post-install bundle directory (defaults to ~/.eduhoff-postinstall)
+    #[arg(long, value_name = "DIR")]
+    pub bundle_dir: Option<PathBuf>,
 }
 
 #[cfg(test)]
@@ -120,5 +168,47 @@ mod tests {
             "apps/cli.sh",
         ]);
         assert!(res.is_err());
+    }
+
+    #[test]
+    fn parses_update_and_global_offline() {
+        let cli = Cli::try_parse_from([
+            "eduhoff-arch-install",
+            "update",
+            "--dotfiles",
+            "--no-apply",
+            "--offline",
+        ])
+        .unwrap();
+
+        assert!(cli.offline);
+        match cli.command {
+            Some(Commands::Update(args)) => {
+                assert!(!args.scripts);
+                assert!(args.dotfiles);
+                assert!(args.no_apply);
+            }
+            other => panic!("expected Update subcommand, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn parses_add_with_scripts_and_update_flag() {
+        let cli = Cli::try_parse_from([
+            "eduhoff-arch-install",
+            "add",
+            "--update",
+            "setup/docker.sh",
+            "gaming",
+        ])
+        .unwrap();
+
+        match cli.command {
+            Some(Commands::Add(args)) => {
+                assert!(args.update);
+                assert_eq!(args.scripts, vec!["setup/docker.sh", "gaming"]);
+            }
+            other => panic!("expected Add subcommand, got {other:?}"),
+        }
     }
 }
