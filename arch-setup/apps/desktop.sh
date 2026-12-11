@@ -66,9 +66,6 @@ if command -v gsettings >/dev/null 2>&1 && [[ -n "${DBUS_SESSION_BUS_ADDRESS:-}"
     fi
 fi
 
-mkdir -p "$HOME/.config/xfce4"
-printf 'TerminalEmulator=kitty\n' > "$HOME/.config/xfce4/helpers.rc"
-
 # Qt Wayland Support
 pac qt5-wayland qt6-wayland
 

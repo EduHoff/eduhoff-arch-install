@@ -45,6 +45,9 @@ install_sysfile() {
 # Niri
 stow_pkg niri
 
+# XFCE
+stow_pkg xfce
+
 # Bash
 stow_pkg bash
 
@@ -68,6 +71,9 @@ stow_pkg gtk
 
 # Greetd
 install_sysfile etc/greetd/config.toml
+
+# X11 Keyboard (ABNT2)
+install_sysfile etc/X11/xorg.conf.d/00-keyboard.conf
 
 # Firewall (nftables)
 install_sysfile etc/nftables.conf
