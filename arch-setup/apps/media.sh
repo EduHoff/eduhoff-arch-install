@@ -25,6 +25,24 @@ aur brave-origin-bin
 # kwrite
 pac kwrite
 
+# Emacas
+pac emacs
+EMACS_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/emacs"
+if [[ -d "$EMACS_DIR/.git" ]]; then
+    git -C "$EMACS_DIR" pull --ff-only
+elif [[ ! -e "$EMACS_DIR" ]]; then
+    mkdir -p "$(dirname "$EMACS_DIR")"
+    git clone https://github.com/EduHoff/eduhoff-emacs.git "$EMACS_DIR"
+fi
+
+# Pandoc-cli
+# Note: pandoc book.odt -t plain --wrap=none -o book.org
+pac pandoc-cli
+
+# Latex
+# Note: C-c C-e
+pac texlive-latexrecommended texlive-latexextra texlive-fontsrecommended texlive-plaingeneric texlive-langportuguese
+
 # Libreoffice
 pac libreoffice-fresh libreoffice-fresh-pt-br
 aur hunspell-pt-br

@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
+use clap_complete::Shell;
 
 #[derive(Parser, Debug)]
 #[command(
@@ -58,6 +59,30 @@ pub enum Commands {
         /// Destination directory to stage synced scripts
         #[arg(short = 'o', long, value_name = "DIR")]
         work_dir: Option<PathBuf>,
+    },
+
+    /// Generate shell completion scripts
+    #[command(hide = true)]
+    Completions {
+        /// Target shell
+        #[arg(value_enum)]
+        shell: Shell,
+    },
+
+    /// Generate man page(s) in roff format (prints main page to stdout if --out-dir is omitted)
+    #[command(hide = true)]
+    Man {
+        /// Directory to write man pages for the CLI and all subcommands
+        #[arg(short = 'o', long, value_name = "DIR")]
+        out_dir: Option<PathBuf>,
+    },
+
+    /// Install man pages and Bash/Zsh completions under a target root directory
+    #[command(hide = true)]
+    InstallAssets {
+        /// Target root directory (defaults to / for the current system)
+        #[arg(long, value_name = "DIR", default_value = "/")]
+        root: PathBuf,
     },
 }
 
@@ -118,8 +143,10 @@ pub struct AddArgs {
     pub bundle_dir: Option<PathBuf>,
 }
 
+#[allow(clippy::panic, reason = "panic is allowed in test modules")]
 #[cfg(test)]
 mod tests {
+
     use super::*;
     use clap::CommandFactory;
 
@@ -130,7 +157,8 @@ mod tests {
 
     #[test]
     fn default_no_args_starts_phase1() {
-        let cli = Cli::try_parse_from(["eduhoff-arch-install"]).unwrap();
+        let cli = Cli::try_parse_from(["eduhoff-arch-install"])
+            .expect("default invocation without subcommand must parse successfully");
         assert!(cli.command.is_none());
         assert!(!cli.dry_run);
         assert!(!cli.offline);
@@ -145,7 +173,7 @@ mod tests {
             "apps/desktop.sh",
             "--dry-run",
         ])
-        .unwrap();
+        .expect("post-install with --from and --dry-run must parse successfully");
 
         assert!(cli.dry_run);
         match cli.command {
@@ -179,7 +207,7 @@ mod tests {
             "--no-apply",
             "--offline",
         ])
-        .unwrap();
+        .expect("update subcommand with --dotfiles, --no-apply, and --offline must parse");
 
         assert!(cli.offline);
         match cli.command {
@@ -188,7 +216,7 @@ mod tests {
                 assert!(args.dotfiles);
                 assert!(args.no_apply);
             }
-            other => panic!("expected Update subcommand, got {other:?}"),
+            other => panic!("expected update subcommand, got {other:?}"),
         }
     }
 
@@ -201,14 +229,36 @@ mod tests {
             "setup/docker.sh",
             "gaming",
         ])
-        .unwrap();
+        .expect("add subcommand with --update and script arguments must parse");
 
         match cli.command {
             Some(Commands::Add(args)) => {
                 assert!(args.update);
                 assert_eq!(args.scripts, vec!["setup/docker.sh", "gaming"]);
             }
-            other => panic!("expected Add subcommand, got {other:?}"),
+            other => panic!("expected add subcommand, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn parses_completions_subcommand() {
+        let cli = Cli::try_parse_from(["eduhoff-arch-install", "completions", "bash"])
+            .expect("completions subcommand with bash shell must parse");
+
+        match cli.command {
+            Some(Commands::Completions { shell }) => assert_eq!(shell, Shell::Bash),
+            other => panic!("expected Completions subcommand, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn parses_install_assets_with_default_root() {
+        let cli = Cli::try_parse_from(["eduhoff-arch-install", "install-assets"])
+            .expect("install-assets without --root must default to /");
+
+        match cli.command {
+            Some(Commands::InstallAssets { root }) => assert_eq!(root, PathBuf::from("/")),
+            other => panic!("expected InstallAssets subcommand, got {other:?}"),
         }
     }
 }

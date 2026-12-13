@@ -55,16 +55,6 @@ elif [[ ! -e "$NVIM_DIR" ]]; then
     git clone https://github.com/EduHoff/eduhoff-neovim.git "$NVIM_DIR"
 fi
 
-# Emacas
-pac emacs
-EMACS_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/emacs"
-if [[ -d "$EMACS_DIR/.git" ]]; then
-    git -C "$EMACS_DIR" pull --ff-only
-elif [[ ! -e "$EMACS_DIR" ]]; then
-    mkdir -p "$(dirname "$EMACS_DIR")"
-    git clone https://github.com/EduHoff/eduhoff-emacs.git "$EMACS_DIR"
-fi
-
 # ydotool
 pac ydotool
 systemctl --user enable --now ydotool.service

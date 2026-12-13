@@ -28,6 +28,9 @@ build_inside_container() {
         f2fs-tools
         ntfs-3g
         xfsprogs
+        man-db
+        less
+        bash-completion
     )
 
     local pkg

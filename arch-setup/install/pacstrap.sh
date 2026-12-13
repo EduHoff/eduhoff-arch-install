@@ -56,6 +56,9 @@ pkgs=(
     git
     sudo
     mesa
+    man-db
+    less
+    bash-completion
 )
 
 case "$CPU" in

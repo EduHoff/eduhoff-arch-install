@@ -95,6 +95,9 @@ pac swaylock
 pac grim slurp satty
 pac xfce4-screenshooter
 
+# QR Code Scanner
+pac zbar libnotify
+
 # Audio
 if pacman -Qi jack2 >/dev/null 2>&1; then
     sudo pacman --noconfirm -Rdd jack2

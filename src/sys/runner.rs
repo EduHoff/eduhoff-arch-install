@@ -7,9 +7,11 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail};
 
+use crate::app::tools::install_shell_assets;
 use crate::core::config::{DotfilesSource, InstallConfig, PostInstallManifest};
 use crate::core::hardware::HardwareReport;
 use crate::sys::exe::{copy_dir_all, create_progress_bar, create_spinner, run_checked};
+use crate::ui::theme::print_warn;
 
 pub fn run_pacstrap(cfg: &InstallConfig, hw: &HardwareReport) -> Result<()> {
     let script = cfg.scripts_work_dir.join("install/pacstrap.sh");
@@ -130,9 +132,10 @@ pub fn stage_phase2(cfg: &InstallConfig) -> Result<()> {
 
     if cfg.dry_run {
         println!(
-            "[DRY-RUN] Stage Phase 2 bundle into {} ({} scripts)",
+            "[DRY-RUN] Stage Phase 2 bundle into {} ({} scripts) and install man/completions under {}",
             post_dir.display(),
-            cfg.selected_post_scripts.len()
+            cfg.selected_post_scripts.len(),
+            cfg.target_mount.display()
         );
         return Ok(());
     }
@@ -157,6 +160,21 @@ pub fn stage_phase2(cfg: &InstallConfig) -> Result<()> {
         }
         fs::copy(&current_bin, &target_bin)?;
         fs::set_permissions(&target_bin, fs::Permissions::from_mode(0o755))?;
+    }
+
+    install_shell_assets(&cfg.target_mount)?;
+    match Command::new("arch-chroot")
+        .arg(&cfg.target_mount)
+        .args(["mandb", "-q"])
+        .status()
+    {
+        Ok(status) if status.success() => {}
+        Ok(status) => print_warn(&format!(
+            "mandb exited with status {status}; man pages were still installed."
+        )),
+        Err(err) => print_warn(&format!(
+            "Could not run mandb in chroot ({err}); man pages were still installed."
+        )),
     }
 
     let bash_profile = user_home_on_target.join(".bash_profile");
