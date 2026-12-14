@@ -5,8 +5,8 @@ set -euo pipefail
 
 pac() { sudo pacman --needed --noconfirm -S "$@"; }
 
-virt="$(systemd-detect-virt 2>/dev/null || true)"
-printf '==> Detected virtualization environment: %s\n' "${virt:-none}"
+virt="$(systemd-detect-virt --vm 2>/dev/null || true)"
+printf '==> Detected VM environment: %s\n' "${virt:-none}"
 
 case "$virt" in
     oracle)
@@ -18,7 +18,7 @@ case "$virt" in
         pac open-vm-tools xf86-video-vmware gtkmm3
         sudo systemctl enable --now vmtoolsd.service vmware-vmblock-fuse.service
         ;;
-    kvm|qemu|*)
+    kvm|qemu)
         pac qemu-guest-agent spice-vdagent xf86-video-qxl xorg-xrandr vulkan-virtio
 
         sudo systemctl enable qemu-guest-agent.service
@@ -28,6 +28,14 @@ case "$virt" in
         sudo udevadm trigger --subsystem-match=virtio-ports 2>/dev/null || true
 
         systemctl --user start spice-vdagent.service 2>/dev/null || true
+        ;;
+    ""|none)
+        printf '==> Not running inside a VM. Skipping guest tools.\n'
+        exit 0
+        ;;
+    *)
+        printf '==> Unsupported VM environment (%s). Skipping guest tools.\n' "$virt"
+        exit 0
         ;;
 esac
 
