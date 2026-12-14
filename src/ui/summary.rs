@@ -23,6 +23,7 @@ pub fn print_hardware_report(hw: &HardwareReport) {
     );
 }
 
+#[must_use]
 pub fn format_disk_label(disk: &BlockDevice) -> String {
     let model = disk.model.as_deref().unwrap_or("Unknown model").trim();
     let bus = disk.tran.as_deref().unwrap_or("-");
@@ -41,6 +42,7 @@ pub fn format_disk_label(disk: &BlockDevice) -> String {
     )
 }
 
+#[must_use]
 pub fn format_partition_label(part: &BlockDevice) -> String {
     let fs = part.fstype.as_deref().unwrap_or("unformatted");
     let label = part.label.as_deref().unwrap_or("-");
@@ -101,8 +103,8 @@ pub fn print_disk_plan_simulation(plan: &DiskPlan) {
     println!();
     println!("Data Impact Analysis:");
     println!(
-        "  {:<18} {:<12} {:<14} {:<12} {}",
-        "TARGET", "CURRENT FS", "LABEL", "STATUS", "NOTE"
+        "  {:<18} {:<12} {:<14} {:<12} NOTE",
+        "TARGET", "CURRENT FS", "LABEL", "STATUS"
     );
     println!("  {}", "-".repeat(78));
 

@@ -1,11 +1,12 @@
-use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
+use std::{fs, io::ErrorKind};
 
 use anyhow::{Context, Result, bail};
 
 use crate::core::script::parse_github_tree_sha;
+use crate::ui::theme::print_warn;
 
 pub const DEFAULT_REPO_OWNER: &str = "EduHoff";
 pub const DEFAULT_REPO_NAME: &str = "eduhoff-arch-install";
@@ -34,6 +35,7 @@ pub enum SyncOutcome {
     },
 }
 
+#[must_use]
 pub fn sync_scripts_from_github(source_dir: &Path, work_dir: &Path) -> SyncOutcome {
     let local_sha = read_local_sha(source_dir);
 
@@ -128,13 +130,23 @@ fn download_and_stage_subdir(
         .with_context(|| format!("Failed to create parent directory {}", parent.display()))?;
 
     let tmp_root = parent.join(format!(".eduhoff-sync-tmp-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&tmp_root);
+    if let Err(err) = fs::remove_dir_all(&tmp_root)
+        && err.kind() != ErrorKind::NotFound
+    {
+        return Err(err).with_context(|| {
+            format!(
+                "Failed to clean stale temporary directory {}",
+                tmp_root.display()
+            )
+        });
+    }
     fs::create_dir_all(&tmp_root)?;
+
+    let backup = tmp_root.join("previous");
 
     let result = (|| -> Result<()> {
         let tarball = tmp_root.join("repo.tar.gz");
         let extracted = tmp_root.join("arch-setup");
-        let backup = tmp_root.join("previous");
         fs::create_dir_all(&extracted)?;
 
         let url = format!("https://codeload.github.com/{owner}/{repo}/tar.gz/refs/heads/{branch}");
@@ -195,8 +207,12 @@ fn download_and_stage_subdir(
         }
 
         if let Err(err) = fs::rename(&extracted, work_dir) {
-            if had_existing {
-                let _ = fs::rename(&backup, work_dir);
+            if had_existing && let Err(rollback_err) = fs::rename(&backup, work_dir) {
+                bail!(
+                    "Failed to stage synced scripts into {} ({err}), and failed to restore backup from {} ({rollback_err})",
+                    work_dir.display(),
+                    backup.display()
+                );
             }
             return Err(err).with_context(|| {
                 format!("Failed to stage synced scripts into {}", work_dir.display())
@@ -206,7 +222,16 @@ fn download_and_stage_subdir(
         Ok(())
     })();
 
-    let _ = fs::remove_dir_all(&tmp_root);
+    if (result.is_ok() || !backup.exists())
+        && let Err(err) = fs::remove_dir_all(&tmp_root)
+        && err.kind() != ErrorKind::NotFound
+    {
+        print_warn(&format!(
+            "Failed to remove temporary sync directory {}: {err}",
+            tmp_root.display()
+        ));
+    }
+
     result
 }
 

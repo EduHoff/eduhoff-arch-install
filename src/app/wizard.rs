@@ -7,7 +7,7 @@ use crate::sys::exe::{open_manual_shell, run_checked};
 use crate::sys::runner::{run_chroot_setup, run_pacstrap, stage_phase2};
 use crate::ui::prompts::{MenuOutcome, confirm, select_menu};
 use crate::ui::summary::print_install_summary;
-use crate::ui::theme::{print_banner, print_info, print_ok, print_section};
+use crate::ui::theme::{print_banner, print_info, print_ok, print_section, print_warn};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StepNav {
@@ -39,7 +39,7 @@ pub fn run_with_cli(cli: &Cli) -> Result<()> {
                 print_info("Exiting installer.");
                 return Ok(());
             }
-            MenuOutcome::Selected(_) => continue,
+            MenuOutcome::Selected(_) => {}
         }
     }
 
@@ -96,7 +96,12 @@ pub fn run_with_cli(cli: &Cli) -> Result<()> {
     );
 
     if !cfg.dry_run && confirm("Reboot into your new Arch Linux system now?", false)? {
-        let _ = run_checked("umount", &["-R", &cfg.target_mount.to_string_lossy()]);
+        if let Err(err) = run_checked("umount", &["-R", &cfg.target_mount.to_string_lossy()]) {
+            print_warn(&format!(
+                "Failed to unmount {} cleanly ({err}); rebooting anyway.",
+                cfg.target_mount.display()
+            ));
+        }
         run_checked("reboot", &[])?;
     }
 

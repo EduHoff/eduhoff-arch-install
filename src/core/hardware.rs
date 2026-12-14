@@ -11,6 +11,7 @@ pub enum CpuVendor {
 }
 
 impl CpuVendor {
+    #[must_use]
     pub fn as_pacstrap_arg(self) -> &'static str {
         match self {
             Self::Amd => "amd",
@@ -29,6 +30,7 @@ pub enum GpuVendor {
 }
 
 impl GpuVendor {
+    #[must_use]
     pub fn as_pacstrap_arg(self) -> &'static str {
         match self {
             Self::Amd => "amd",
@@ -58,6 +60,7 @@ pub enum PreflightStatus {
     Blocked(Vec<String>),
 }
 
+#[must_use]
 pub fn recommended_swap_mib(ram_mib: u64, hibernation: bool) -> u64 {
     if ram_mib < 2048 {
         if hibernation {
@@ -69,7 +72,7 @@ pub fn recommended_swap_mib(ram_mib: u64, hibernation: bool) -> u64 {
         if hibernation { ram_mib * 2 } else { ram_mib }
     } else if (8192..65536).contains(&ram_mib) {
         if hibernation {
-            ((ram_mib as f64) * 1.5) as u64
+            ram_mib + (ram_mib / 2)
         } else {
             8192
         }
@@ -79,6 +82,7 @@ pub fn recommended_swap_mib(ram_mib: u64, hibernation: bool) -> u64 {
 }
 
 impl HardwareReport {
+    #[must_use]
     pub fn evaluate(&self) -> PreflightStatus {
         let mut blockers = Vec::new();
         let mut warnings = Vec::new();
@@ -156,6 +160,7 @@ impl fmt::Display for HardwareReport {
     }
 }
 
+#[allow(clippy::panic, reason = "panic is allowed in test modules")]
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -12,6 +12,7 @@ pub enum ScriptCategory {
 }
 
 impl ScriptCategory {
+    #[must_use]
     pub fn folder(self) -> &'static str {
         match self {
             Self::Install => "install",
@@ -120,15 +121,15 @@ mod tests {
         ]
     }"#;
 
-        let sha = parse_github_tree_sha(sample, "arch-setup").unwrap();
+        let sha = parse_github_tree_sha(sample, "arch-setup")
+            .expect("valid GitHub tree JSON must parse cleanly");
         assert_eq!(
             sha.as_deref(),
             Some("9f86d081884c7d659a2feaa0c55ad015a3bf4f1b")
         );
-        assert!(
-            parse_github_tree_sha(sample, "Cargo.toml")
-                .unwrap()
-                .is_none()
-        );
+
+        let blob_result = parse_github_tree_sha(sample, "Cargo.toml")
+            .expect("valid GitHub tree JSON must parse cleanly when filtering out blobs");
+        assert!(blob_result.is_none());
     }
 }

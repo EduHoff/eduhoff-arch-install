@@ -44,10 +44,12 @@ pub struct BlockDevice {
 }
 
 impl BlockDevice {
+    #[must_use]
     pub fn is_disk(&self) -> bool {
         self.dev_type == "disk" && !self.name.starts_with("loop") && !self.name.starts_with("zram")
     }
 
+    #[must_use]
     pub fn is_usb(&self) -> bool {
         self.rm
             || self
@@ -56,15 +58,17 @@ impl BlockDevice {
                 .is_some_and(|t| t.eq_ignore_ascii_case("usb"))
     }
 
+    #[must_use]
     pub fn size_mib(&self) -> u64 {
         self.size / (1024 * 1024)
     }
 
+    #[must_use]
     pub fn is_efi_partition(&self) -> bool {
-        if let Some(pt) = self.parttype.as_deref() {
-            if pt.eq_ignore_ascii_case(EFI_PARTTYPE_GUID) || pt.eq_ignore_ascii_case("0xef") {
-                return true;
-            }
+        if let Some(pt) = self.parttype.as_deref()
+            && (pt.eq_ignore_ascii_case(EFI_PARTTYPE_GUID) || pt.eq_ignore_ascii_case("0xef"))
+        {
+            return true;
         }
 
         let is_vfat = self
@@ -85,6 +89,7 @@ pub fn parse_lsblk_json(raw: &str) -> Result<Vec<BlockDevice>, serde_json::Error
     Ok(parsed.blockdevices)
 }
 
+#[must_use]
 pub fn partition_path(disk_path: &str, part_num: u8) -> String {
     if disk_path.chars().last().is_some_and(|c| c.is_ascii_digit()) {
         format!("{disk_path}p{part_num}")
@@ -93,6 +98,7 @@ pub fn partition_path(disk_path: &str, part_num: u8) -> String {
     }
 }
 
+#[must_use]
 pub fn find_efi_partitions(devices: &[BlockDevice]) -> Vec<&BlockDevice> {
     devices
         .iter()
@@ -120,6 +126,7 @@ pub enum Filesystem {
 }
 
 impl Filesystem {
+    #[must_use]
     pub fn label(&self) -> &'static str {
         match self {
             Filesystem::Fat32 => "FAT32",
@@ -287,6 +294,7 @@ fn push_boot_partition(
     }
 }
 
+#[must_use]
 pub fn plan_eduhoff_single_disk(
     disk: &BlockDevice,
     root_size_mib: u64,
@@ -466,8 +474,7 @@ pub fn plan_eduhoff_dual_disk(
         Some(hp)
     } else {
         let preserved = existing_home_part
-            .map(ToString::to_string)
-            .unwrap_or_else(|| partition_path(&home_disk.path, 1));
+            .map_or_else(|| partition_path(&home_disk.path, 1), ToString::to_string);
         actions.push(DiskAction::PreserveExisting {
             part_path: preserved.clone(),
             mount_target: "/home".into(),
@@ -503,6 +510,7 @@ pub fn plan_eduhoff_dual_disk(
     }
 }
 
+#[must_use]
 pub fn plan_portable_usb(usb_disk: &BlockDevice, fs: Filesystem, is_uefi: bool) -> DiskPlan {
     let mut actions = Vec::new();
     let impacts = collect_wipe_impacts(usb_disk);

@@ -1,6 +1,7 @@
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
@@ -71,10 +72,9 @@ pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
                     .collect();
                 if let MenuOutcome::Selected(idx) =
                     select_menu("Select script to edit:", &script_labels, 0, true)?
+                    && let Some(rel_script) = effective_manifest.scripts.get(idx)
                 {
-                    let target = bundle_dir
-                        .join("arch-setup")
-                        .join(&effective_manifest.scripts[idx]);
+                    let target = bundle_dir.join("arch-setup").join(rel_script);
                     if target.is_file() {
                         edit_file_in_editor(&target)?;
                     }
@@ -87,7 +87,7 @@ pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
                 return Ok(());
             }
             MenuOutcome::ManualShell => open_manual_shell(Some(&bundle_dir))?,
-            MenuOutcome::Selected(_) => continue,
+            MenuOutcome::Selected(_) => {}
         }
     }
 
@@ -100,15 +100,21 @@ pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
     } else if is_already_done {
         print_ok("Re-run from manifest.done.json completed.");
     } else {
-        cleanup_postinstall_hook(&home, &manifest_path)?;
+        cleanup_postinstall_hook(&home, &manifest_path);
         print_ok("Post-install completed and first-login hook removed.");
         if confirm(
             "Reboot now to apply all desktop/group/service changes?",
             true,
         )? {
-            let _ = std::process::Command::new("systemctl")
-                .arg("reboot")
-                .status();
+            match Command::new("systemctl").arg("reboot").status() {
+                Ok(status) if status.success() => {}
+                Ok(status) => print_warn(&format!(
+                    "systemctl reboot exited with {status}; please reboot manually."
+                )),
+                Err(err) => print_warn(&format!(
+                    "Failed to run systemctl reboot ({err}); please reboot manually."
+                )),
+            }
         }
     }
 
@@ -172,7 +178,7 @@ fn filter_scripts(
                 format_script_list(scripts)
             );
         };
-        return Ok(scripts[pos..].to_vec());
+        return Ok(scripts.iter().skip(pos).cloned().collect());
     }
 
     Ok(scripts.to_vec())
@@ -186,9 +192,15 @@ fn format_script_list(scripts: &[PathBuf]) -> String {
         .join(", ")
 }
 
-fn cleanup_postinstall_hook(home: &Path, manifest_path: &Path) -> Result<()> {
+fn cleanup_postinstall_hook(home: &Path, manifest_path: &Path) {
     let done_path = manifest_path.with_file_name("manifest.done.json");
-    let _ = fs::rename(manifest_path, done_path);
+    if let Err(err) = fs::rename(manifest_path, &done_path) {
+        print_warn(&format!(
+            "Could not rename {} to {}: {err}",
+            manifest_path.display(),
+            done_path.display()
+        ));
+    }
 
     let bash_profile = home.join(".bash_profile");
     if let Ok(content) = fs::read_to_string(&bash_profile) {
@@ -213,8 +225,6 @@ fn cleanup_postinstall_hook(home: &Path, manifest_path: &Path) -> Result<()> {
             print_warn(&format!("Could not clean ~/.bash_profile hook: {err}"));
         }
     }
-
-    Ok(())
 }
 
 #[cfg(test)]
@@ -234,7 +244,8 @@ mod tests {
     fn filters_from_script_by_relative_path_or_filename() {
         let all = sample_scripts();
 
-        let by_path = filter_scripts(&all, Some("apps/desktop.sh"), None).unwrap();
+        let by_path = filter_scripts(&all, Some("apps/desktop.sh"), None)
+            .expect("filtering from existing relative path must succeed");
         assert_eq!(
             by_path,
             vec![
@@ -243,14 +254,16 @@ mod tests {
             ]
         );
 
-        let by_name = filter_scripts(&all, Some("desktop.sh"), None).unwrap();
+        let by_name = filter_scripts(&all, Some("desktop.sh"), None)
+            .expect("filtering from existing filename must succeed");
         assert_eq!(by_name, by_path);
     }
 
     #[test]
     fn filters_only_single_script() {
         let all = sample_scripts();
-        let res = filter_scripts(&all, None, Some("apps/desktop.sh")).unwrap();
+        let res = filter_scripts(&all, None, Some("apps/desktop.sh"))
+            .expect("filtering single existing script must succeed");
         assert_eq!(res, vec![PathBuf::from("apps/desktop.sh")]);
     }
 

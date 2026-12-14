@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::cli::Cli;
 use crate::core::storage::DiskPlan;
 
+#[must_use]
 pub fn default_scripts_dir() -> PathBuf {
     let local = PathBuf::from("./arch-setup");
     if local.is_dir() {
@@ -99,6 +100,7 @@ impl InstallConfig {
         }
     }
 
+    #[must_use]
     pub fn to_post_install_manifest(&self) -> PostInstallManifest {
         PostInstallManifest {
             username: self.user.username.clone(),

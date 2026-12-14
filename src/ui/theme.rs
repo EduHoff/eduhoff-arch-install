@@ -8,6 +8,7 @@ const YELLOW: &str = "\x1b[33m";
 const CYAN: &str = "\x1b[36m";
 const MAGENTA: &str = "\x1b[35m";
 
+#[must_use]
 pub fn theme() -> ColorfulTheme {
     ColorfulTheme::default()
 }

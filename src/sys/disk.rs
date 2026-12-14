@@ -10,10 +10,11 @@ use crate::ui::theme::print_warn;
 
 pub fn run_interactive_partitioner(mode: PartitionMode, disk_path: &str) -> Result<()> {
     let tool = match mode {
-        PartitionMode::Cfdisk => "cfdisk",
+        PartitionMode::Cfdisk | PartitionMode::EduHoffRecommended | PartitionMode::PortableUsb => {
+            "cfdisk"
+        }
         PartitionMode::Cgdisk => "cgdisk",
         PartitionMode::Fdisk => "fdisk",
-        PartitionMode::EduHoffRecommended | PartitionMode::PortableUsb => "cfdisk",
     };
 
     run_checked(tool, &[disk_path])
@@ -147,8 +148,7 @@ pub fn execute_disk_plan(plan: &DiskPlan, dry_run: bool) -> Result<()> {
                 pb.set_message(format!("Creating BTRFS subvolumes on {part_path}"));
                 if dry_run {
                     pb.println(format!(
-                        "[DRY-RUN] mount {part_path} /mnt -> create subvolumes {:?} -> umount /mnt",
-                        subvolumes
+                        "[DRY-RUN] mount {part_path} /mnt -> create subvolumes {subvolumes:?} -> umount /mnt",
                     ));
                 } else {
                     fs::create_dir_all("/mnt")?;

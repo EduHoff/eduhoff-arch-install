@@ -13,8 +13,11 @@ pub fn run(dry_run: bool) -> Result<(StepNav, HardwareReport)> {
 
     ensure_network(dry_run)?;
 
-    if !dry_run && check_internet() {
-        let _ = enable_ntp();
+    if !dry_run
+        && check_internet()
+        && let Err(err) = enable_ntp()
+    {
+        print_warn(&format!("Could not enable NTP ({err}); continuing."));
     }
 
     loop {
@@ -44,13 +47,9 @@ pub fn run(dry_run: bool) -> Result<(StepNav, HardwareReport)> {
                     true,
                 )? {
                     MenuOutcome::Selected(0) => return Ok((StepNav::Next, hw)),
-                    MenuOutcome::Selected(1) => continue,
-                    MenuOutcome::ManualShell => {
-                        open_manual_shell(None)?;
-                        continue;
-                    }
+                    MenuOutcome::ManualShell => open_manual_shell(None)?,
                     MenuOutcome::Back => return Ok((StepNav::Back, hw)),
-                    MenuOutcome::Selected(_) => continue,
+                    MenuOutcome::Selected(_) => {}
                 }
             }
             PreflightStatus::Blocked(blockers) => {
@@ -78,16 +77,12 @@ pub fn run(dry_run: bool) -> Result<(StepNav, HardwareReport)> {
                     0,
                     true,
                 )? {
-                    MenuOutcome::Selected(0) => continue,
                     MenuOutcome::Selected(1) => {
                         bail!("Aborted due to unmet hardware prerequisites.")
                     }
-                    MenuOutcome::ManualShell => {
-                        open_manual_shell(None)?;
-                        continue;
-                    }
+                    MenuOutcome::ManualShell => open_manual_shell(None)?,
                     MenuOutcome::Back => return Ok((StepNav::Back, hw)),
-                    MenuOutcome::Selected(_) => continue,
+                    MenuOutcome::Selected(_) => {}
                 }
             }
         }
@@ -116,22 +111,23 @@ fn ensure_network(dry_run: bool) -> Result<()> {
 
         match select_menu("Network is required for pacstrap:", &options, 0, false)? {
             MenuOutcome::ManualShell => open_manual_shell(None)?,
-            MenuOutcome::Back => continue,
+            MenuOutcome::Back => {}
             MenuOutcome::Selected(idx) => {
-                let chosen = &options[idx];
-                if chosen.starts_with("Retry") {
+                let Some(chosen) = options.get(idx) else {
                     continue;
+                };
+                if chosen.starts_with("Retry") {
                 } else if chosen.contains("iwctl") {
                     if dry_run {
                         print_info("[DRY-RUN] Would launch iwctl.");
-                    } else {
-                        let _ = run_checked("iwctl", &[]);
+                    } else if let Err(err) = run_checked("iwctl", &[]) {
+                        print_warn(&format!("iwctl exited with an error: {err}"));
                     }
                 } else if chosen.contains("nmtui") {
                     if dry_run {
                         print_info("[DRY-RUN] Would launch nmtui.");
-                    } else {
-                        let _ = run_checked("nmtui", &[]);
+                    } else if let Err(err) = run_checked("nmtui", &[]) {
+                        print_warn(&format!("nmtui exited with an error: {err}"));
                     }
                 } else {
                     print_warn("Proceeding without internet verification.");

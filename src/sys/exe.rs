@@ -47,12 +47,12 @@ pub fn run_output(program: &str, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+#[must_use]
 pub fn command_exists(program: &str) -> bool {
     Command::new("sh")
         .args(["-c", &format!("command -v {program} >/dev/null 2>&1")])
         .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
+        .is_ok_and(|s| s.success())
 }
 
 pub fn open_manual_shell(working_dir: Option<&Path>) -> Result<()> {
@@ -179,6 +179,7 @@ pub fn copy_dir_all(src: &Path, dst: &Path) -> Result<()> {
     Ok(())
 }
 
+#[must_use]
 pub fn create_spinner(message: &str) -> ProgressBar {
     let pb = ProgressBar::new_spinner();
     let style = ProgressStyle::with_template("{spinner:.cyan} {msg}")
@@ -190,6 +191,7 @@ pub fn create_spinner(message: &str) -> ProgressBar {
     pb
 }
 
+#[must_use]
 pub fn create_progress_bar(len: u64, message: &str) -> ProgressBar {
     let pb = ProgressBar::new(len);
     let style = ProgressStyle::with_template(

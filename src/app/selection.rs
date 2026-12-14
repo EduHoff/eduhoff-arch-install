@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Result, bail};
 
@@ -19,69 +19,66 @@ fn short_sha(sha: &str) -> String {
 pub fn run(cfg: &mut InstallConfig) -> Result<StepNav> {
     print_section("5 / 6", "Scripts Selection, Editing & Dotfiles");
 
-    if !cfg.scripts_work_dir.join("install/base.sh").is_file() {
-        if cfg.offline {
-            if !cfg.scripts_source_dir.is_dir() {
-                bail!(
-                    "Scripts directory '{}' not found. Pass --scripts-dir <PATH>.",
-                    cfg.scripts_source_dir.display()
-                );
-            }
-            copy_dir_all(&cfg.scripts_source_dir, &cfg.scripts_work_dir)?;
-            print_info(&format!(
-                "Offline mode (--offline): staged local scripts from {} into {}",
-                cfg.scripts_source_dir.display(),
-                cfg.scripts_work_dir.display()
-            ));
-        } else {
-            print_info("Checking GitHub for updates to arch-setup/ scripts...");
-            match sync_scripts_from_github(&cfg.scripts_source_dir, &cfg.scripts_work_dir) {
-                SyncOutcome::UpdatedFromGithub { old_sha, new_sha } => {
-                    let short_new = short_sha(&new_sha);
-                    let short_old = old_sha
-                        .as_deref()
-                        .map(short_sha)
-                        .unwrap_or_else(|| "none".to_string());
-                    print_ok(&format!(
-                        "Updated arch-setup/ from GitHub ({short_old} -> {short_new}) into {}",
-                        cfg.scripts_work_dir.display()
-                    ));
-                }
-                SyncOutcome::UpToDate { sha } => {
-                    if !cfg.scripts_source_dir.is_dir() {
-                        bail!(
-                            "Scripts directory '{}' not found. Pass --scripts-dir <PATH>.",
-                            cfg.scripts_source_dir.display()
-                        );
-                    }
-                    copy_dir_all(&cfg.scripts_source_dir, &cfg.scripts_work_dir)?;
-                    print_ok(&format!(
-                        "Local ISO scripts are already up to date ({}). Staged in {}",
-                        short_sha(&sha),
-                        cfg.scripts_work_dir.display()
-                    ));
-                }
-                SyncOutcome::FallbackLocal { reason } => {
-                    print_warn(&format!("{reason}. Using local ISO fallback scripts."));
-                    if !cfg.scripts_source_dir.is_dir() {
-                        bail!(
-                            "Fallback scripts directory '{}' not found. Pass --scripts-dir <PATH>.",
-                            cfg.scripts_source_dir.display()
-                        );
-                    }
-                    copy_dir_all(&cfg.scripts_source_dir, &cfg.scripts_work_dir)?;
-                    print_ok(&format!(
-                        "Staged local fallback scripts in {}",
-                        cfg.scripts_work_dir.display()
-                    ));
-                }
-            }
-        }
-    } else {
+    if cfg.scripts_work_dir.join("install/base.sh").is_file() {
         print_info(&format!(
             "Reusing already staged scripts in {} (preserving any edits).",
             cfg.scripts_work_dir.display()
         ));
+    } else if cfg.offline {
+        if !cfg.scripts_source_dir.is_dir() {
+            bail!(
+                "Scripts directory '{}' not found. Pass --scripts-dir <PATH>.",
+                cfg.scripts_source_dir.display()
+            );
+        }
+        copy_dir_all(&cfg.scripts_source_dir, &cfg.scripts_work_dir)?;
+        print_info(&format!(
+            "Offline mode (--offline): staged local scripts from {} into {}",
+            cfg.scripts_source_dir.display(),
+            cfg.scripts_work_dir.display()
+        ));
+    } else {
+        print_info("Checking GitHub for updates to arch-setup/ scripts...");
+        match sync_scripts_from_github(&cfg.scripts_source_dir, &cfg.scripts_work_dir) {
+            SyncOutcome::UpdatedFromGithub { old_sha, new_sha } => {
+                let short_new = short_sha(&new_sha);
+                let short_old = old_sha
+                    .as_deref()
+                    .map_or_else(|| "none".to_string(), short_sha);
+                print_ok(&format!(
+                    "Updated arch-setup/ from GitHub ({short_old} -> {short_new}) into {}",
+                    cfg.scripts_work_dir.display()
+                ));
+            }
+            SyncOutcome::UpToDate { sha } => {
+                if !cfg.scripts_source_dir.is_dir() {
+                    bail!(
+                        "Scripts directory '{}' not found. Pass --scripts-dir <PATH>.",
+                        cfg.scripts_source_dir.display()
+                    );
+                }
+                copy_dir_all(&cfg.scripts_source_dir, &cfg.scripts_work_dir)?;
+                print_ok(&format!(
+                    "Local ISO scripts are already up to date ({}). Staged in {}",
+                    short_sha(&sha),
+                    cfg.scripts_work_dir.display()
+                ));
+            }
+            SyncOutcome::FallbackLocal { reason } => {
+                print_warn(&format!("{reason}. Using local ISO fallback scripts."));
+                if !cfg.scripts_source_dir.is_dir() {
+                    bail!(
+                        "Fallback scripts directory '{}' not found. Pass --scripts-dir <PATH>.",
+                        cfg.scripts_source_dir.display()
+                    );
+                }
+                copy_dir_all(&cfg.scripts_source_dir, &cfg.scripts_work_dir)?;
+                print_ok(&format!(
+                    "Staged local fallback scripts in {}",
+                    cfg.scripts_work_dir.display()
+                ));
+            }
+        }
     }
 
     let all_entries = discover_post_install_scripts(&cfg.scripts_work_dir)?;
@@ -109,8 +106,8 @@ pub fn run(cfg: &mut InstallConfig) -> Result<StepNav> {
                 let opt_labels: Vec<String> = optional.iter().map(|e| e.name.clone()).collect();
                 let mut defaults = vec![false; opt_labels.len()];
                 for &idx in &selected_optional_indices {
-                    if idx < defaults.len() {
-                        defaults[idx] = true;
+                    if let Some(slot) = defaults.get_mut(idx) {
+                        *slot = true;
                     }
                 }
 
@@ -125,7 +122,9 @@ pub fn run(cfg: &mut InstallConfig) -> Result<StepNav> {
                 } else {
                     print_info("Selected optional scripts:");
                     for &idx in &picked {
-                        println!("    - {}", optional[idx].name);
+                        if let Some(entry) = optional.get(idx) {
+                            println!("    - {}", entry.name);
+                        }
                     }
                 }
 
@@ -153,10 +152,12 @@ pub fn run(cfg: &mut InstallConfig) -> Result<StepNav> {
                     let mut chosen_rel_paths: Vec<PathBuf> =
                         mandatory.iter().map(|m| m.rel_path.clone()).collect();
                     for &idx in &selected_optional_indices {
-                        chosen_rel_paths.push(optional[idx].rel_path.clone());
+                        if let Some(entry) = optional.get(idx) {
+                            chosen_rel_paths.push(entry.rel_path.clone());
+                        }
                     }
                     if matches!(cfg.dotfiles, DotfilesSource::Skip) {
-                        chosen_rel_paths.retain(|p| p != &PathBuf::from("install/dotfiles.sh"));
+                        chosen_rel_paths.retain(|p| p != Path::new("install/dotfiles.sh"));
                     }
                     cfg.selected_post_scripts = chosen_rel_paths;
                     sub_stage = 2;
@@ -193,10 +194,7 @@ fn choose_dotfiles_source(cfg: &mut InstallConfig) -> Result<StepNav> {
 
         match select_menu("How should dotfiles be provisioned?", &options, 0, true)? {
             MenuOutcome::Back => return Ok(StepNav::Back),
-            MenuOutcome::ManualShell => {
-                open_manual_shell(None)?;
-                continue;
-            }
+            MenuOutcome::ManualShell => open_manual_shell(None)?,
             MenuOutcome::Selected(0) => {
                 let url = input_non_empty("Dotfiles Git repository URL", &default_url)?;
                 cfg.dotfiles = DotfilesSource::GitHub(url);
@@ -206,7 +204,7 @@ fn choose_dotfiles_source(cfg: &mut InstallConfig) -> Result<StepNav> {
                 let chosen = if command_exists("yazi")
                     && confirm("Browse for your dotfiles directory with Yazi?", true)?
                 {
-                    pick_directory_with_yazi(&PathBuf::from("/"))?
+                    pick_directory_with_yazi(Path::new("/"))?
                 } else {
                     None
                 };
@@ -235,7 +233,7 @@ fn choose_dotfiles_source(cfg: &mut InstallConfig) -> Result<StepNav> {
                 cfg.dotfiles = DotfilesSource::Skip;
                 return Ok(StepNav::Next);
             }
-            MenuOutcome::Selected(_) => continue,
+            MenuOutcome::Selected(_) => {}
         }
     }
 }
@@ -266,13 +264,12 @@ fn review_and_edit_scripts(cfg: &InstallConfig) -> Result<StepNav> {
 
         match select_menu("Choose a script to edit in $EDITOR:", &labels, 0, true)? {
             MenuOutcome::Back => return Ok(StepNav::Back),
-            MenuOutcome::ManualShell => {
-                open_manual_shell(Some(&cfg.scripts_work_dir))?;
-                continue;
-            }
+            MenuOutcome::ManualShell => open_manual_shell(Some(&cfg.scripts_work_dir))?,
             MenuOutcome::Selected(0) => return Ok(StepNav::Next),
             MenuOutcome::Selected(idx) => {
-                let rel = &editable[idx - 1];
+                let Some(rel) = idx.checked_sub(1).and_then(|i| editable.get(i)) else {
+                    continue;
+                };
                 let full_path = cfg.scripts_work_dir.join(rel);
                 if full_path.is_file() {
                     edit_file_in_editor(&full_path)?;

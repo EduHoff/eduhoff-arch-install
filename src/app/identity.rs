@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::ffi::OsStr;
+use std::path::Path;
 
 use anyhow::Result;
 
@@ -18,7 +19,7 @@ const INSPECT_MOUNT: &str = "/tmp/eduhoff-inspect-home";
 pub fn run(cfg: &mut InstallConfig, hw: &HardwareReport) -> Result<StepNav> {
     print_section("3 / 6", "System Identity, Existing /home & Swap");
 
-    if let StepNav::Back = configure_existing_home(cfg)? {
+    if configure_existing_home(cfg)? == StepNav::Back {
         return Ok(StepNav::Back);
     }
 
@@ -38,9 +39,9 @@ pub fn run(cfg: &mut InstallConfig, hw: &HardwareReport) -> Result<StepNav> {
     let default_user = cfg
         .user
         .existing_home_selected_dir
-        .as_ref()
-        .and_then(|p| p.file_name())
-        .and_then(|n| n.to_str())
+        .as_deref()
+        .and_then(Path::file_name)
+        .and_then(OsStr::to_str)
         .unwrap_or(&cfg.user.username)
         .to_string();
 
@@ -55,8 +56,8 @@ pub fn run(cfg: &mut InstallConfig, hw: &HardwareReport) -> Result<StepNav> {
     )?;
     let suggested_swap = recommended_swap_mib(hw.ram_mib, cfg.user.hibernation);
     print_info(&format!(
-        "Red Hat recommendation for {} MiB RAM (hibernation={}): {} MiB",
-        hw.ram_mib, cfg.user.hibernation, suggested_swap
+        "Red Hat recommendation for {} MiB RAM (hibernation={}): {suggested_swap} MiB",
+        hw.ram_mib, cfg.user.hibernation
     ));
     cfg.user.swap_mib = input_u64("Swap size in MiB (0 to disable swapfile)", suggested_swap)?;
 
@@ -102,16 +103,16 @@ fn configure_existing_home(cfg: &mut InstallConfig) -> Result<StepNav> {
 
         let items: Vec<String> = partitions
             .iter()
-            .map(|p| format_partition_label(p))
+            .copied()
+            .map(format_partition_label)
             .collect();
         match select_menu("Select the existing /home partition:", &items, 0, true)? {
             MenuOutcome::Back => return Ok(StepNav::Back),
-            MenuOutcome::ManualShell => {
-                open_manual_shell(None)?;
-                continue;
-            }
+            MenuOutcome::ManualShell => open_manual_shell(None)?,
             MenuOutcome::Selected(idx) => {
-                let part = partitions[idx];
+                let Some(&part) = partitions.get(idx) else {
+                    continue;
+                };
                 cfg.user.existing_home_part = Some(part.path.clone());
                 print_ok(&format!("Selected {} to be preserved as /home.", part.path));
 
@@ -134,31 +135,40 @@ fn inspect_home_with_yazi(cfg: &mut InstallConfig, part_path: &str) -> Result<()
         print_info(&format!(
             "[DRY-RUN] Would mount {part_path} read-only at {INSPECT_MOUNT} and launch yazi."
         ));
-        if let Some(chosen) = pick_directory_with_yazi(&PathBuf::from("/home"))? {
+        if let Some(chosen) = pick_directory_with_yazi(Path::new("/home"))? {
             cfg.user.existing_home_selected_dir = Some(chosen.clone());
             print_ok(&format!("Selected directory: {}", chosen.display()));
         }
         return Ok(());
     }
 
-    let mount_path = PathBuf::from(INSPECT_MOUNT);
-    if let Err(err) = mount_read_only(part_path, &mount_path) {
+    let mount_path = Path::new(INSPECT_MOUNT);
+    if let Err(err) = mount_read_only(part_path, mount_path) {
         print_warn(&format!(
             "Could not mount {part_path} read-only ({err}). Skipping Yazi inspection."
         ));
         return Ok(());
     }
 
-    let pick_result = pick_directory_with_yazi(&mount_path);
-    let _ = unmount_path(&mount_path);
+    let pick_result = pick_directory_with_yazi(mount_path);
+    if let Err(err) = unmount_path(mount_path) {
+        print_warn(&format!(
+            "Failed to unmount {}: {err}",
+            mount_path.display()
+        ));
+    }
 
-    if let Ok(Some(chosen)) = pick_result {
-        let relative = chosen
-            .strip_prefix(&mount_path)
-            .map(PathBuf::from)
-            .unwrap_or(chosen);
-        print_ok(&format!("Selected home directory: {}", relative.display()));
-        cfg.user.existing_home_selected_dir = Some(relative);
+    match pick_result {
+        Ok(Some(chosen)) => {
+            let relative = match chosen.strip_prefix(mount_path) {
+                Ok(rel) => rel.to_path_buf(),
+                Err(_) => chosen,
+            };
+            print_ok(&format!("Selected home directory: {}", relative.display()));
+            cfg.user.existing_home_selected_dir = Some(relative);
+        }
+        Ok(None) => {}
+        Err(err) => print_warn(&format!("Yazi inspection failed: {err}")),
     }
 
     Ok(())

@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 use crate::app::wizard::StepNav;
 use crate::core::config::InstallConfig;
@@ -76,22 +76,19 @@ pub fn run(cfg: &mut InstallConfig, is_uefi: bool) -> Result<StepNav> {
 
         match select_menu("Choose partitioning strategy:", &mode_items, 0, true)? {
             MenuOutcome::Back => return Ok(StepNav::Back),
-            MenuOutcome::ManualShell => {
-                open_manual_shell(None)?;
-                continue;
-            }
+            MenuOutcome::ManualShell => open_manual_shell(None)?,
             MenuOutcome::Selected(0) => {
-                if let Some(plan) = build_eduhoff_plan(cfg, &devices, &disks, is_uefi)? {
-                    if review_and_apply_plan(cfg, plan)? {
-                        return Ok(StepNav::Next);
-                    }
+                if let Some(plan) = build_eduhoff_plan(cfg, &devices, &disks, is_uefi)?
+                    && review_and_apply_plan(cfg, plan)?
+                {
+                    return Ok(StepNav::Next);
                 }
             }
             MenuOutcome::Selected(1) => {
-                if let Some(plan) = build_portable_plan(&disks, is_uefi)? {
-                    if review_and_apply_plan(cfg, plan)? {
-                        return Ok(StepNav::Next);
-                    }
+                if let Some(plan) = build_portable_plan(&disks, is_uefi)?
+                    && review_and_apply_plan(cfg, plan)?
+                {
+                    return Ok(StepNav::Next);
                 }
             }
             MenuOutcome::Selected(idx @ 2..=4) => {
@@ -104,7 +101,7 @@ pub fn run(cfg: &mut InstallConfig, is_uefi: bool) -> Result<StepNav> {
                     return Ok(StepNav::Next);
                 }
             }
-            MenuOutcome::Selected(_) => continue,
+            MenuOutcome::Selected(_) => {}
         }
     }
 }
@@ -142,16 +139,22 @@ fn build_eduhoff_plan(
             &disk_labels,
             0,
         )?;
-        let sys_disk = &disks[sys_idx];
+        let sys_disk = disks
+            .get(sys_idx)
+            .context("Selected system disk index out of bounds")?;
 
         let home_candidates: Vec<&BlockDevice> =
             disks.iter().filter(|d| d.path != sys_disk.path).collect();
         let home_labels: Vec<String> = home_candidates
             .iter()
-            .map(|d| format_disk_label(d))
+            .copied()
+            .map(format_disk_label)
             .collect();
         let home_idx = select_simple("Select /HOME disk (EXT4):", &home_labels, 0)?;
-        let home_disk = home_candidates[home_idx];
+        let home_disk = home_candidates
+            .get(home_idx)
+            .copied()
+            .context("Selected /home disk index out of bounds")?;
 
         let (format_home, preserved_home_part) =
             if let Some(existing) = &cfg.user.existing_home_part {
@@ -184,7 +187,9 @@ fn build_eduhoff_plan(
         )))
     } else {
         let sys_idx = select_simple("Select target disk:", &disk_labels, 0)?;
-        let disk = &disks[sys_idx];
+        let disk = disks
+            .get(sys_idx)
+            .context("Selected target disk index out of bounds")?;
         let efi = if is_uefi {
             Some(choose_efi_strategy(all_devices, disk)?)
         } else {
@@ -210,7 +215,7 @@ fn build_eduhoff_plan(
                     ),
                     default_root_mib,
                 )?;
-                if chosen >= 1024 && chosen <= max_root_mib {
+                if (1024..=max_root_mib).contains(&chosen) {
                     break chosen;
                 }
                 print_warn(&format!(
@@ -250,9 +255,9 @@ fn choose_efi_strategy(
         }
 
         let idx = select_simple("EFI System Partition (FAT32) handling:", &choices, 0)?;
-        if idx > 0 {
+        if let Some(efi) = idx.checked_sub(1).and_then(|i| reusable_efis.get(i)) {
             return Ok(EfiStrategy::ReuseExisting {
-                part_path: reusable_efis[idx - 1].path.clone(),
+                part_path: efi.path.clone(),
             });
         }
     }
@@ -265,7 +270,7 @@ fn choose_efi_strategy(
 
 fn build_portable_plan(disks: &[BlockDevice], is_uefi: bool) -> Result<Option<DiskPlan>> {
     let labels: Vec<String> = disks.iter().map(format_disk_label).collect();
-    let default_idx = disks.iter().position(|d| d.is_usb()).unwrap_or(0);
+    let default_idx = disks.iter().position(BlockDevice::is_usb).unwrap_or(0);
 
     let disk_idx = match select_menu(
         "Select USB flash drive / portable target disk:",
@@ -281,7 +286,9 @@ fn build_portable_plan(disks: &[BlockDevice], is_uefi: bool) -> Result<Option<Di
         MenuOutcome::Back => return Ok(None),
     };
 
-    let usb_disk = &disks[disk_idx];
+    let usb_disk = disks
+        .get(disk_idx)
+        .context("Selected USB disk index out of bounds")?;
     if !usb_disk.is_usb() {
         print_warn(&format!(
             "{} is not flagged as a removable USB device!",
@@ -317,12 +324,9 @@ fn review_and_apply_plan(cfg: &mut InstallConfig, plan: DiskPlan) -> Result<bool
         return Ok(false);
     }
 
-    let expected_phrase = if plan.target_disks_to_wipe.len() == 1 {
-        plan.target_disks_to_wipe[0]
-            .trim_start_matches("/dev/")
-            .to_string()
-    } else {
-        "WIPE-DISKS".to_string()
+    let expected_phrase = match plan.target_disks_to_wipe.as_slice() {
+        [single] => single.trim_start_matches("/dev/").to_string(),
+        _ => "WIPE-DISKS".to_string(),
     };
 
     if !confirm_typed_phrase(
@@ -351,10 +355,12 @@ fn run_manual_tool_flow(
 ) -> Result<bool> {
     let labels: Vec<String> = disks.iter().map(format_disk_label).collect();
     let idx = select_simple("Select disk to open in partitioner:", &labels, 0)?;
-    let disk = &disks[idx];
+    let disk = disks
+        .get(idx)
+        .context("Selected disk index out of bounds")?;
 
     if cfg.dry_run {
-        print_info(&format!("[DRY-RUN] Would open {:?} on {}", mode, disk.path));
+        print_info(&format!("[DRY-RUN] Would open {mode:?} on {}", disk.path));
     } else {
         run_interactive_partitioner(mode, &disk.path)?;
     }

@@ -56,9 +56,8 @@ pub fn run_sync(cli: &Cli, work_dir: Option<&Path>) -> Result<()> {
     print_section("SYNC", "GitHub arch-setup/ Tree SHA Check");
 
     let source_dir = cli.scripts_dir.clone().unwrap_or_else(default_scripts_dir);
-    let target_dir = work_dir
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/tmp/eduhoff-arch-setup"));
+    let target_dir =
+        work_dir.map_or_else(|| PathBuf::from("/tmp/eduhoff-arch-setup"), PathBuf::from);
 
     print_info(&format!("Local source : {}", source_dir.display()));
     print_info(&format!("Target stage : {}", target_dir.display()));
@@ -82,8 +81,7 @@ pub fn run_sync(cli: &Cli, work_dir: Option<&Path>) -> Result<()> {
             let short_new: String = new_sha.chars().take(8).collect();
             let short_old: String = old_sha
                 .as_deref()
-                .map(|s| s.chars().take(8).collect())
-                .unwrap_or_else(|| "none".to_string());
+                .map_or_else(|| "none".to_string(), |s| s.chars().take(8).collect());
             print_ok(&format!(
                 "Downloaded updated arch-setup/ ({short_old} -> {short_new}) into {}",
                 target_dir.display()

@@ -45,7 +45,7 @@ pub fn run_update(cli: &Cli, args: &UpdateArgs) -> Result<()> {
     let do_dotfiles = both || args.dotfiles;
 
     if do_scripts {
-        update_scripts_dir(&scripts_dir, cli.offline, cli.dry_run)?;
+        update_scripts_dir(&scripts_dir, cli.offline, cli.dry_run);
     }
 
     if do_dotfiles {
@@ -74,7 +74,7 @@ pub fn run_add(cli: &Cli, args: &AddArgs) -> Result<()> {
     let scripts_dir = bundle_dir.join("arch-setup");
 
     if args.update || (!scripts_dir.is_dir() && !cli.offline) {
-        update_scripts_dir(&scripts_dir, cli.offline, cli.dry_run)?;
+        update_scripts_dir(&scripts_dir, cli.offline, cli.dry_run);
     }
 
     if !scripts_dir.is_dir() {
@@ -148,12 +148,12 @@ pub fn run_add(cli: &Cli, args: &AddArgs) -> Result<()> {
     Ok(())
 }
 
-fn update_scripts_dir(scripts_dir: &Path, offline: bool, dry_run: bool) -> Result<()> {
+fn update_scripts_dir(scripts_dir: &Path, offline: bool, dry_run: bool) {
     print_info(&format!("Scripts directory: {}", scripts_dir.display()));
 
     if offline {
         print_warn("Offline mode (--offline): skipping GitHub check for arch-setup/.");
-        return Ok(());
+        return;
     }
 
     if dry_run {
@@ -161,7 +161,7 @@ fn update_scripts_dir(scripts_dir: &Path, offline: bool, dry_run: bool) -> Resul
             "[DRY-RUN] Would check GitHub tree SHA and update {} if newer.",
             scripts_dir.display()
         ));
-        return Ok(());
+        return;
     }
 
     match sync_scripts_from_github(scripts_dir, scripts_dir) {
@@ -174,8 +174,7 @@ fn update_scripts_dir(scripts_dir: &Path, offline: bool, dry_run: bool) -> Resul
         SyncOutcome::UpdatedFromGithub { old_sha, new_sha } => {
             let old = old_sha
                 .as_deref()
-                .map(short_sha)
-                .unwrap_or_else(|| "none".to_string());
+                .map_or_else(|| "none".to_string(), short_sha);
             print_ok(&format!(
                 "Updated arch-setup/ from GitHub ({old} -> {}) in {}.",
                 short_sha(&new_sha),
@@ -186,8 +185,6 @@ fn update_scripts_dir(scripts_dir: &Path, offline: bool, dry_run: bool) -> Resul
             print_warn(&format!("{reason}. Keeping existing local scripts."));
         }
     }
-
-    Ok(())
 }
 
 fn update_dotfiles(
@@ -201,34 +198,7 @@ fn update_dotfiles(
 
     let mut should_apply = !no_apply;
 
-    if !dotfiles_dir.join(".git").is_dir() {
-        if cli.offline {
-            bail!(
-                "Dotfiles repository not found at {} and --offline is set.",
-                dotfiles_dir.display()
-            );
-        }
-
-        if cli.dry_run {
-            print_info(&format!(
-                "[DRY-RUN] git clone {repo_url} {}",
-                dotfiles_dir.display()
-            ));
-        } else {
-            let status = Command::new("git")
-                .args(["clone", repo_url])
-                .arg(dotfiles_dir)
-                .stdin(Stdio::inherit())
-                .stdout(Stdio::inherit())
-                .stderr(Stdio::inherit())
-                .status()
-                .context("Failed to execute git clone")?;
-            if !status.success() {
-                bail!("git clone for dotfiles exited with status {status}");
-            }
-            print_ok("Cloned dotfiles repository.");
-        }
-    } else {
+    if dotfiles_dir.join(".git").is_dir() {
         let dirty_output = Command::new("git")
             .arg("-C")
             .arg(dotfiles_dir)
@@ -278,6 +248,33 @@ fn update_dotfiles(
                 bail!("git pull --ff-only failed in {}", dotfiles_dir.display());
             }
             print_ok("Dotfiles repository updated.");
+        }
+    } else {
+        if cli.offline {
+            bail!(
+                "Dotfiles repository not found at {} and --offline is set.",
+                dotfiles_dir.display()
+            );
+        }
+
+        if cli.dry_run {
+            print_info(&format!(
+                "[DRY-RUN] git clone {repo_url} {}",
+                dotfiles_dir.display()
+            ));
+        } else {
+            let status = Command::new("git")
+                .args(["clone", repo_url])
+                .arg(dotfiles_dir)
+                .stdin(Stdio::inherit())
+                .stdout(Stdio::inherit())
+                .stderr(Stdio::inherit())
+                .status()
+                .context("Failed to execute git clone")?;
+            if !status.success() {
+                bail!("git clone for dotfiles exited with status {status}");
+            }
+            print_ok("Cloned dotfiles repository.");
         }
     }
 
@@ -352,7 +349,7 @@ fn load_or_default_manifest(bundle_dir: &Path, cli: &Cli) -> (PathBuf, PostInsta
             && let Ok(raw) = fs::read_to_string(candidate)
             && let Ok(parsed) = serde_json::from_str::<PostInstallManifest>(&raw)
         {
-            return (candidate.to_path_buf(), parsed);
+            return (candidate.clone(), parsed);
         }
     }
 
@@ -406,7 +403,7 @@ fn pick_scripts_interactively(
 
     Ok(picked
         .into_iter()
-        .map(|idx| candidates[idx].rel_path.clone())
+        .filter_map(|idx| candidates.get(idx).map(|entry| entry.rel_path.clone()))
         .collect())
 }
 
@@ -509,7 +506,7 @@ mod tests {
                 "docker".to_string(),
             ],
         )
-        .unwrap();
+        .expect("resolving valid script path, filename, and stem must succeed");
 
         assert_eq!(
             res,
@@ -527,7 +524,8 @@ mod tests {
         assert!(resolve_requested_scripts(&entries, &["foo".to_string()]).is_err());
         assert!(resolve_requested_scripts(&entries, &["missing".to_string()]).is_err());
         assert_eq!(
-            resolve_requested_scripts(&entries, &["setup/foo.sh".to_string()]).unwrap(),
+            resolve_requested_scripts(&entries, &["setup/foo.sh".to_string()])
+                .expect("explicit full script path must resolve unambiguously"),
             vec![PathBuf::from("setup/foo.sh")]
         );
     }
