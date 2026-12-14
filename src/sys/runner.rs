@@ -1,6 +1,6 @@
 use std::env;
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -73,7 +73,7 @@ pub fn run_chroot_setup(cfg: &InstallConfig, is_uefi: bool) -> Result<()> {
         .with_context(|| format!("Failed to copy {} into target", src_script.display()))?;
     fs::set_permissions(&chroot_script_in_target, fs::Permissions::from_mode(0o755))?;
 
-    let status = Command::new("arch-chroot")
+    let status_res = Command::new("arch-chroot")
         .arg(&cfg.target_mount)
         .arg("/root/eduhoff-chroot.sh")
         .env("EDUHOFF_HOST", &cfg.user.hostname)
@@ -93,11 +93,18 @@ pub fn run_chroot_setup(cfg: &InstallConfig, is_uefi: bool) -> Result<()> {
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
-        .status()
-        .context("Failed to execute arch-chroot")?;
+        .status();
 
-    let _ = fs::remove_file(&chroot_script_in_target);
+    if let Err(err) = fs::remove_file(&chroot_script_in_target)
+        && err.kind() != ErrorKind::NotFound
+    {
+        print_warn(&format!(
+            "Could not remove temporary script {}: {err}",
+            chroot_script_in_target.display()
+        ));
+    }
 
+    let status = status_res.context("Failed to execute arch-chroot")?;
     if !status.success() {
         bail!("arch-chroot chroot.sh exited with status {status}");
     }

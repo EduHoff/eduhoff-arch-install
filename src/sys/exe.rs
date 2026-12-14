@@ -1,11 +1,14 @@
 use std::env;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result, bail};
 use indicatif::{ProgressBar, ProgressStyle};
+
+use crate::ui::theme::print_warn;
 
 pub fn run_checked(program: &str, args: &[&str]) -> Result<()> {
     let status = Command::new(program)
@@ -62,12 +65,18 @@ pub fn open_manual_shell(working_dir: Option<&Path>) -> Result<()> {
         cmd.current_dir(dir);
     }
 
-    let _ = cmd
+    let status = cmd
         .stdin(Stdio::inherit())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
         .status()
         .context("Failed to start interactive bash shell")?;
+
+    if !status.success() {
+        print_warn(&format!(
+            "Manual shell exited with {status}; returning to guided installer."
+        ));
+    }
 
     println!("\n==> Returned to guided installer.\n");
     Ok(())
@@ -112,7 +121,15 @@ pub fn pick_directory_with_yazi(start_dir: &Path) -> Result<Option<PathBuf>> {
         None
     };
 
-    let _ = fs::remove_file(&cwd_file);
+    if let Err(err) = fs::remove_file(&cwd_file)
+        && err.kind() != ErrorKind::NotFound
+    {
+        print_warn(&format!(
+            "Failed to remove temporary yazi cwd file {}: {err}",
+            cwd_file.display()
+        ));
+    }
+
     Ok(chosen)
 }
 

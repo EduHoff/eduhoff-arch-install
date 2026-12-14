@@ -20,13 +20,11 @@ pub fn select_menu(
     let shell_idx = display_items.len();
     display_items.push("[Open manual shell]".to_string());
 
-    let back_idx = if allow_back {
+    let back_idx = allow_back.then(|| {
         let idx = display_items.len();
         display_items.push("[Back]".to_string());
-        Some(idx)
-    } else {
-        None
-    };
+        idx
+    });
 
     let safe_default = default.min(display_items.len().saturating_sub(1));
 

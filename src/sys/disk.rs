@@ -6,6 +6,7 @@ use anyhow::{Context, Result};
 
 use crate::core::storage::{DiskAction, DiskPlan, Filesystem, PartitionMode, PartitionRole};
 use crate::sys::exe::{create_progress_bar, run_checked};
+use crate::ui::theme::print_warn;
 
 pub fn run_interactive_partitioner(mode: PartitionMode, disk_path: &str) -> Result<()> {
     let tool = match mode {
@@ -19,29 +20,37 @@ pub fn run_interactive_partitioner(mode: PartitionMode, disk_path: &str) -> Resu
 }
 
 pub fn release_disk_before_wipe(disk: &str, target_mount: &str) {
-    let _ = Command::new("umount").args(["-R", target_mount]).status();
+    if let Err(err) = Command::new("umount").args(["-R", target_mount]).status() {
+        print_warn(&format!(
+            "Failed to execute umount -R {target_mount}: {err}"
+        ));
+    }
 
-    if let Ok(out) = Command::new("lsblk")
+    match Command::new("lsblk")
         .args(["-nr", "-o", "PATH,MOUNTPOINT", disk])
         .output()
     {
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let lines: Vec<&str> = stdout.lines().collect();
-        for line in lines.into_iter().rev() {
-            let mut parts = line.split_whitespace();
-            let Some(dev_path) = parts.next() else {
-                continue;
-            };
-            let mount = parts.next().unwrap_or("");
-            if mount == "[SWAP]" {
-                let _ = Command::new("swapoff").arg(dev_path).status();
-            } else if !mount.is_empty() {
-                let _ = Command::new("umount").arg(dev_path).status();
+        Ok(out) => {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            for line in stdout.lines().rev() {
+                let mut parts = line.split_whitespace();
+                let Some(dev_path) = parts.next() else {
+                    continue;
+                };
+                let mount = parts.next().unwrap_or("");
+                if mount == "[SWAP]" {
+                    run_best_effort("swapoff", &[dev_path]);
+                } else if !mount.is_empty() {
+                    run_best_effort("umount", &[dev_path]);
+                }
             }
         }
+        Err(err) => print_warn(&format!(
+            "Failed to inspect mounts on {disk} via lsblk: {err}"
+        )),
     }
 
-    let _ = Command::new("udevadm").arg("settle").status();
+    run_best_effort("udevadm", &["settle"]);
 }
 
 pub fn execute_disk_plan(plan: &DiskPlan, dry_run: bool) -> Result<()> {
@@ -74,7 +83,11 @@ pub fn execute_disk_plan(plan: &DiskPlan, dry_run: bool) -> Result<()> {
                     release_disk_before_wipe(disk, "/mnt");
                     run_checked("wipefs", &["-a", disk])?;
                     run_checked("parted", &["-s", disk, "mklabel", "gpt"])?;
-                    let _ = run_checked("udevadm", &["settle"]);
+                    if let Err(err) = run_checked("udevadm", &["settle"]) {
+                        pb.println(format!(
+                            "Warning: udevadm settle failed ({err}); continuing."
+                        ));
+                    }
                 }
             }
             DiskAction::CreatePartition {
@@ -105,8 +118,16 @@ pub fn execute_disk_plan(plan: &DiskPlan, dry_run: bool) -> Result<()> {
                         }
                         PartitionRole::Normal => {}
                     }
-                    let _ = run_checked("partprobe", &[disk]);
-                    let _ = run_checked("udevadm", &["settle"]);
+                    if let Err(err) = run_checked("partprobe", &[disk]) {
+                        pb.println(format!(
+                            "Warning: partprobe {disk} failed ({err}); continuing."
+                        ));
+                    }
+                    if let Err(err) = run_checked("udevadm", &["settle"]) {
+                        pb.println(format!(
+                            "Warning: udevadm settle failed ({err}); continuing."
+                        ));
+                    }
                 }
             }
 
@@ -175,6 +196,20 @@ pub fn execute_disk_plan(plan: &DiskPlan, dry_run: bool) -> Result<()> {
 
     pb.finish_with_message("Disk operations completed.");
     Ok(())
+}
+
+fn run_best_effort(program: &str, args: &[&str]) {
+    match Command::new(program).args(args).status() {
+        Ok(status) if status.success() => {}
+        Ok(status) => print_warn(&format!(
+            "{program} {} exited with {status} (continuing)",
+            args.join(" ")
+        )),
+        Err(err) => print_warn(&format!(
+            "Failed to execute {program} {}: {err} (continuing)",
+            args.join(" ")
+        )),
+    }
 }
 
 fn format_partition(

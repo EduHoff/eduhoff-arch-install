@@ -1,6 +1,7 @@
 use std::fs;
 use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
 use std::path::Path;
+use std::process::Command;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
@@ -19,9 +20,8 @@ pub fn probe_hardware() -> Result<HardwareReport> {
     let cpu_vendor = detect_cpu_vendor();
     let gpu_vendor = detect_gpu_vendor();
     let has_internet = check_internet();
-    let disk_count = list_block_devices()
-        .map(|devs| devs.iter().filter(|d| d.is_disk()).count())
-        .unwrap_or(0);
+    let disk_count =
+        list_block_devices().map_or(0, |devs| devs.iter().filter(|d| d.is_disk()).count());
 
     Ok(HardwareReport {
         arch,
@@ -41,6 +41,7 @@ pub fn detect_total_ram_mib() -> Result<u64> {
     Ok(sys.total_memory() / BYTES_TO_MIB)
 }
 
+#[must_use]
 pub fn detect_uefi() -> (bool, Option<u8>) {
     let efi_dir = Path::new("/sys/firmware/efi");
     if !efi_dir.is_dir() {
@@ -54,6 +55,7 @@ pub fn detect_uefi() -> (bool, Option<u8>) {
     (true, bits)
 }
 
+#[must_use]
 pub fn detect_cpu_vendor() -> CpuVendor {
     let Ok(cpuinfo) = fs::read_to_string("/proc/cpuinfo") else {
         return CpuVendor::Unknown;
@@ -68,6 +70,7 @@ pub fn detect_cpu_vendor() -> CpuVendor {
     }
 }
 
+#[must_use]
 pub fn detect_gpu_vendor() -> GpuVendor {
     let Ok(lspci) = run_output("lspci", &["-nn"]) else {
         return GpuVendor::Unknown;
@@ -94,6 +97,7 @@ pub fn detect_gpu_vendor() -> GpuVendor {
     }
 }
 
+#[must_use]
 pub fn check_internet() -> bool {
     let timeout = Duration::from_secs(3);
 
@@ -149,8 +153,20 @@ pub fn mount_read_only(part_path: &str, mountpoint: &Path) -> Result<()> {
 }
 
 pub fn unmount_path(mountpoint: &Path) -> Result<()> {
-    if mountpoint.exists() {
-        let _ = run_checked("umount", &[&mountpoint.to_string_lossy()]);
+    if !mountpoint.exists() {
+        return Ok(());
     }
+
+    let is_mounted = Command::new("mountpoint")
+        .arg("-q")
+        .arg(mountpoint)
+        .status()
+        .context("Failed to check mountpoint status")?
+        .success();
+
+    if is_mounted {
+        run_checked("umount", &[&mountpoint.to_string_lossy()])?;
+    }
+
     Ok(())
 }
