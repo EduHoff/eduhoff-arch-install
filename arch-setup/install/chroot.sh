@@ -26,6 +26,7 @@ echo "KEYMAP=${KEYMAP}" > /etc/vconsole.conf
 
 echo "$HOSTNAME" > /etc/hostname
 systemctl enable NetworkManager.service
+systemctl enable nftables.service
 
 if [[ "$PORTABLE" != "true" ]]; then
     systemctl enable fstrim.timer

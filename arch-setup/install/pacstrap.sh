@@ -51,6 +51,7 @@ pkgs=(
     linux-lts
     linux-firmware
     networkmanager
+    nftables
     nano
     neovim
     git
@@ -84,4 +85,3 @@ printf '==> Target: %s | CPU: %s | GPU: %s | Portable: %s\n' "$TARGET" "$CPU" "$
 pacstrap -K "$TARGET" "${pkgs[@]}"
 
 genfstab -U "$TARGET" >> "$TARGET/etc/fstab"
-

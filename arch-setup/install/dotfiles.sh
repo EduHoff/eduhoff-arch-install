@@ -8,7 +8,7 @@ pac() { sudo pacman --needed --noconfirm -S "$@"; }
 DOTFILES="$HOME/.dotfiles"
 REPO_URL="${EDUHOFF_DOTFILES_URL:-https://github.com/EduHoff/eduhoff-dotfiles.git}"
 
-pac git stow
+pac git stow nftables
 
 if [[ ! -d "$DOTFILES/.git" ]]; then
     git clone "$REPO_URL" "$DOTFILES"
@@ -77,6 +77,13 @@ install_sysfile etc/X11/xorg.conf.d/00-keyboard.conf
 
 # Firewall (nftables)
 install_sysfile etc/nftables.conf
+if [[ -f /etc/nftables.conf ]]; then
+    sudo nft -c -f /etc/nftables.conf
+    if ! systemd-detect-virt --chroot >/dev/null 2>&1; then
+        sudo systemctl enable nftables.service
+        sudo systemctl restart nftables.service
+    fi
+fi
 
 # Docker
 install_sysfile etc/docker/daemon.json
