@@ -43,8 +43,8 @@ pac pandoc-cli
 # Note: C-c C-e
 pac texlive-latexrecommended texlive-latexextra texlive-fontsrecommended texlive-plaingeneric texlive-langportuguese
 
-# Libreoffice
-pac libreoffice-fresh libreoffice-fresh-pt-br
+# Libreoffice e Hunspell
+pac libreoffice-fresh libreoffice-fresh-pt-br hunspell hunspell-en_us
 aur hunspell-pt-br
 
 # Loupe (images)

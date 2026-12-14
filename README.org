@@ -1,0 +1,25 @@
+# -*- ispell-local-dictionary: "en_US"; -*-
+#+TITLE: eduhoff-arch-install
+#+DESCRIPTION: My personal Arch Linux install and configurations
+#+LANGUAGE: en
+#+OPTIONS: toc:t num:nil ^:nil
+
+* About this project and AI
+
+Just like the description says, this is my personal Arch Linux installation program that rebuilds the whole system with my personal preferences so I don't need to redo it again from scratch.
+
+I wasn't thought to be a general installer like others Linux distribution nor I'm trying to create an actual distribution based on Arch, but make my whole workflow more reproducible at maximum requiring some smalls tweaks to be ready.
+
+Now I would transparent about this project and perhaps make a quick vent. I used LLMs to generate the majority of the past committed code of this repository. I know, I also don't like vibe code and I'll understand if you lost interest in my personal project, that's fine. But since you continued to read I suppose you would like to know what I have to say.
+
+"If you didn't bother to write the code, why I should be bothered to read it?"
+
+Fair point and I agree. I would't be interested myself. I'm not trying to justify my actions and I really wanted to do this whole project with minimal usage of IA (or even better, none). I judged that doing this way would take too long to me have this done so I used my previous Rust project experience and did more a job of a manager then a developer and I recognize it.
+
+For the most parts I used the Gemini 4 Neon since I had free access to it because of my college and some small parts I used DeepSeek-v3.2 for some small Cargo Clippy suggestions I eventually implemented. And not really important, but I didn't use any IA integrated directed to my codebase or tools. No particular reason, I just don't like them.
+
+So returning to the question, I would to make sure this project is human readable not only for others, but specially for myself. I don't trust blindly IA therefor this project is far from over. For the time I write this (14/12/2026) there are still lots of tests that need to be done and for the first time I'm intending to using the Rust feature to document (///).
+
+My plan is do it slowly. Make critical tests on a virtual environment and code by code document each part using my own and failure human fingers and (if necessary) restructure some codes to make it even more human readable. To summarize, my goal is make this project maintainable.
+
+So yes, in the time I'm writing this (14/12/2026) you don't have any reason to be interested in the project, but I hope it become a repository interesting enough for you spend time reading this documentation and maybe even contribute! Or perhaps making your own fork to use it as a base to make your own installation. That's what I hope to accomplish!!!
