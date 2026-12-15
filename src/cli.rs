@@ -1,3 +1,5 @@
+//! Centralizes the command-line arguments and subcommands accepted by the program using `clap`.
+
 use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
@@ -8,28 +10,28 @@ use clap_complete::Shell;
     name = "eduhoff-arch-install",
     author,
     version,
-    about = "Interactive Arch Linux installer and post-install orchestrator.",
-    long_about = "Personal Arch Linux installer CLI for UEFI/BIOS disk provisioning, base system setup (Phase 1), GitHub script sync, and post-boot automation (Phase 2).",
+    about = "(AI) Interactive Arch Linux installer and post-install orchestrator.",
+    long_about = "(AI) Personal Arch Linux installer CLI for UEFI/BIOS disk provisioning, base system setup (Phase 1), GitHub script sync, and post-boot automation (Phase 2).",
     propagate_version = true
 )]
 pub struct Cli {
-    /// Simulate destructive operations (disk wipe, pacstrap, chroot, scripts) without executing them
+    /// (AI) Simulate destructive operations (disk wipe, pacstrap, chroot, scripts) without executing them
     #[arg(short = 'n', long, global = true)]
     pub dry_run: bool,
 
-    /// Override the directory containing arch-setup scripts (defaults to ISO/local path)
+    /// (AI) Override the directory containing arch-setup scripts (defaults to ISO/local path)
     #[arg(long, value_name = "DIR", global = true)]
     pub scripts_dir: Option<PathBuf>,
 
-    /// Skip GitHub network checks and use local files only
+    /// (AI) Skip GitHub network checks and use local files only
     #[arg(long, global = true)]
     pub offline: bool,
 
-    /// Pre-fill dotfiles Git repository URL
+    /// (AI) Pre-fill dotfiles Git repository URL
     #[arg(long, value_name = "URL", conflicts_with = "skip_dotfiles")]
     pub dotfiles_url: Option<String>,
 
-    /// Skip dotfiles provisioning by default
+    /// (AI) Skip dotfiles provisioning by default
     #[arg(long, conflicts_with = "dotfiles_url")]
     pub skip_dotfiles: bool,
 
@@ -39,48 +41,48 @@ pub struct Cli {
 
 #[derive(Subcommand, Debug)]
 pub enum Commands {
-    /// Run Phase 1 interactive installer wizard (default when no subcommand is given)
+    /// (AI) Run Phase 1 interactive installer wizard (default when no subcommand is given)
     Install,
 
-    /// Run or resume Phase 2 post-install scripts on the installed system
+    /// (AI) Run or resume Phase 2 post-install scripts on the installed system
     PostInstall(PostInstallArgs),
 
-    /// Update local arch-setup scripts and/or dotfiles from GitHub
+    /// (AI) Update local arch-setup scripts and/or dotfiles from GitHub
     Update(UpdateArgs),
 
-    /// Install additional optional scripts after initial setup
+    /// (AI) Install additional optional scripts after initial setup
     Add(AddArgs),
 
-    /// Print detected firmware (UEFI/BIOS), CPU/GPU, and block devices without modifying anything
+    /// (AI) Print detected firmware (UEFI/BIOS), CPU/GPU, and block devices without modifying anything
     Probe,
 
-    /// Check GitHub for arch-setup/ updates via tree SHA without starting installation
+    /// (AI) Check GitHub for arch-setup/ updates via tree SHA without starting installation
     Sync {
-        /// Destination directory to stage synced scripts
+        /// (AI) Destination directory to stage synced scripts
         #[arg(short = 'o', long, value_name = "DIR")]
         work_dir: Option<PathBuf>,
     },
 
-    /// Generate shell completion scripts
+    /// (AI) Generate shell completion scripts
     #[command(hide = true)]
     Completions {
-        /// Target shell
+        /// (AI) Target shell
         #[arg(value_enum)]
         shell: Shell,
     },
 
-    /// Generate man page(s) in roff format (prints main page to stdout if --out-dir is omitted)
+    /// (AI) Generate man page(s) in roff format (prints main page to stdout if --out-dir is omitted)
     #[command(hide = true)]
     Man {
-        /// Directory to write man pages for the CLI and all subcommands
+        /// (AI) Directory to write man pages for the CLI and all subcommands
         #[arg(short = 'o', long, value_name = "DIR")]
         out_dir: Option<PathBuf>,
     },
 
-    /// Install man pages and Bash/Zsh completions under a target root directory
+    /// (AI) Install man pages and Bash/Zsh completions under a target root directory
     #[command(hide = true)]
     InstallAssets {
-        /// Target root directory (defaults to / for the current system)
+        /// (AI) Target root directory (defaults to / for the current system)
         #[arg(long, value_name = "DIR", default_value = "/")]
         root: PathBuf,
     },
@@ -88,57 +90,57 @@ pub enum Commands {
 
 #[derive(Args, Debug, Clone)]
 pub struct PostInstallArgs {
-    /// Path to the Phase 2 manifest file generated during Phase 1
+    /// (AI) Path to the Phase 2 manifest file generated during Phase 1
     #[arg(short = 'm', long, value_name = "FILE")]
     pub manifest: Option<PathBuf>,
 
-    /// Resume Phase 2 starting from a specific script (e.g. apps/desktop.sh)
+    /// (AI) Resume Phase 2 starting from a specific script (e.g. apps/desktop.sh)
     #[arg(long, value_name = "SCRIPT", conflicts_with = "only")]
     pub from: Option<String>,
 
-    /// Run only a single script from the queue (e.g. apps/desktop.sh)
+    /// (AI) Run only a single script from the queue (e.g. apps/desktop.sh)
     #[arg(long, value_name = "SCRIPT", conflicts_with = "from")]
     pub only: Option<String>,
 }
 
 #[derive(Args, Debug, Clone)]
 pub struct UpdateArgs {
-    /// Update only the local arch-setup/ scripts via GitHub tree SHA
+    /// (AI) Update only the local arch-setup/ scripts via GitHub tree SHA
     #[arg(long)]
     pub scripts: bool,
 
-    /// Update only ~/.dotfiles (git pull + re-run install/dotfiles.sh)
+    /// (AI) Update only ~/.dotfiles (git pull + re-run install/dotfiles.sh)
     #[arg(long)]
     pub dotfiles: bool,
 
-    /// Pull ~/.dotfiles without re-running install/dotfiles.sh
+    /// (AI) Pull ~/.dotfiles without re-running install/dotfiles.sh
     #[arg(long)]
     pub no_apply: bool,
 
-    /// Override post-install bundle directory (defaults to ~/.eduhoff-postinstall)
+    /// (AI) Override post-install bundle directory (defaults to ~/.eduhoff-postinstall)
     #[arg(long, value_name = "DIR")]
     pub bundle_dir: Option<PathBuf>,
 
-    /// Override local dotfiles repository directory (defaults to ~/.dotfiles)
+    /// (AI) Override local dotfiles repository directory (defaults to ~/.dotfiles)
     #[arg(long, value_name = "DIR")]
     pub dotfiles_dir: Option<PathBuf>,
 }
 
 #[derive(Args, Debug, Clone)]
 pub struct AddArgs {
-    /// Scripts to install (e.g. setup/docker.sh, gaming.sh, gaming). Omit to pick interactively
+    /// (AI) cripts to install (e.g. setup/docker.sh, gaming.sh, gaming). Omit to pick interactively
     #[arg(value_name = "SCRIPT")]
     pub scripts: Vec<String>,
 
-    /// Sync arch-setup/ scripts from GitHub before listing or running
+    /// (AI) Sync arch-setup/ scripts from GitHub before listing or running
     #[arg(short = 'u', long)]
     pub update: bool,
 
-    /// Include mandatory install/ scripts in the interactive selector
+    /// (AI) Include mandatory install/ scripts in the interactive selector
     #[arg(short = 'a', long)]
     pub all: bool,
 
-    /// Override post-install bundle directory (defaults to ~/.eduhoff-postinstall)
+    /// (AI) Override post-install bundle directory (defaults to ~/.eduhoff-postinstall)
     #[arg(long, value_name = "DIR")]
     pub bundle_dir: Option<PathBuf>,
 }
