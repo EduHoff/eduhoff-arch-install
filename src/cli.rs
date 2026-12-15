@@ -50,7 +50,10 @@ pub enum Commands {
     /// (AI) Update local arch-setup scripts and/or dotfiles from GitHub
     Update(UpdateArgs),
 
-    /// (AI) Install additional optional scripts after initial setup
+    /// Install optional scripts after the initial setup.
+    ///
+    /// Displays available scripts from the local bundle (or updates them from `GitHub` with
+    /// `--update`), filtering out those already installed. Useful for adding extra tools later.
     Add(AddArgs),
 
     /// (AI) Print detected firmware (UEFI/BIOS), CPU/GPU, and block devices without modifying anything
