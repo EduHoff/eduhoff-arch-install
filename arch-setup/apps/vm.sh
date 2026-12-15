@@ -19,7 +19,8 @@ case "$virt" in
         sudo systemctl enable --now vmtoolsd.service vmware-vmblock-fuse.service
         ;;
     kvm|qemu)
-        pac qemu-guest-agent spice-vdagent xf86-video-qxl xorg-xrandr vulkan-virtio
+        pac qemu-guest-agent spice-vdagent xf86-video-qxl xorg-xrandr vulkan-virtio \
+            wl-clipboard xclip xwayland-satellite
 
         sudo systemctl enable qemu-guest-agent.service
         sudo systemctl start qemu-guest-agent.service 2>/dev/null || true
@@ -27,7 +28,55 @@ case "$virt" in
         sudo systemctl start spice-vdagentd.socket 2>/dev/null || true
         sudo udevadm trigger --subsystem-match=virtio-ports 2>/dev/null || true
 
-        systemctl --user start spice-vdagent.service 2>/dev/null || true
+        mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
+
+        cat <<'EOF' > "$HOME/.local/bin/spice-wl-clip"
+#!/bin/bash
+set -euo pipefail
+
+[[ -n "${WAYLAND_DISPLAY:-}" && -n "${DISPLAY:-}" ]] || exit 1
+
+pkill -u "$USER" -x spice-vdagent 2>/dev/null || true
+GDK_BACKEND=x11 WAYLAND_DISPLAY="" /usr/bin/spice-vdagent -x &
+vd_pid=$!
+trap 'kill "$vd_pid" 2>/dev/null || true' EXIT
+
+last=""
+while kill -0 "$vd_pid" 2>/dev/null; do
+    x="$(xclip -o -selection clipboard -t UTF8_STRING 2>/dev/null || xclip -o -selection clipboard 2>/dev/null || true)"
+    w="$(wl-paste --type text --no-newline 2>/dev/null || true)"
+
+    if [[ -n "$x" && "$x" != "$last" ]]; then
+        printf '%s' "$x" | wl-copy >/dev/null 2>&1 || true
+        last="$x"
+    elif [[ -n "$w" && "$w" != "$last" ]]; then
+        printf '%s' "$w" | xclip -i -selection clipboard >/dev/null 2>&1 || true
+        last="$w"
+    fi
+    sleep 0.5
+done
+EOF
+        chmod +x "$HOME/.local/bin/spice-wl-clip"
+
+        cat <<'EOF' > "$HOME/.config/systemd/user/spice-wl-clip.service"
+[Unit]
+Description=SPICE Guest Agent and Wayland Clipboard Bridge
+After=graphical-session.target
+PartOf=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+ExecStart=%h/.local/bin/spice-wl-clip
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target
+EOF
+
+        systemctl --user daemon-reload
+        systemctl --user enable spice-wl-clip.service
+        systemctl --user restart spice-wl-clip.service 2>/dev/null || true
         ;;
     ""|none)
         printf '==> Not running inside a VM. Skipping guest tools.\n'
