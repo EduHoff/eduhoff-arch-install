@@ -5,6 +5,10 @@ set -euo pipefail
 
 pac() { sudo pacman --needed --noconfirm -S "$@"; }
 aur() { yay --needed --noconfirm -S "$@"; }
+fpk() { flatpak install -y flathub "$@"; }
+
+yay --noconfirm -Syu
+flatpak update -y
 
 # base-devel
 pac base-devel
@@ -35,7 +39,7 @@ pac nodejs npm
 # Java
 pac jdk-openjdk maven gradle ant
 sudo archlinux-java set java-25-openjdk
-# sudo pacman -S intellij-idea-oss
+# pac intellij-idea-oss
 # Note: archlinux-java status
 
 # Dot Net
@@ -54,7 +58,7 @@ pac php
 # pac ruby ruby-bundler
 
 # Postman
-yay -S postman-bin
+yay postman-bin
 
 # Godot
 pac godot

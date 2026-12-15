@@ -7,6 +7,9 @@ pac() { sudo pacman --needed --noconfirm -S "$@"; }
 aur() { yay --needed --noconfirm -S "$@"; }
 fpk() { flatpak install -y flathub "$@"; }
 
+yay --noconfirm -Syu
+flatpak update -y
+
 # Steam
 if ! pacman-conf --repo-list 2>/dev/null | grep -qx 'multilib'; then
     sudo sed -i '/^#\[multilib\]/,/^#Include = \/etc\/pacman.d\/mirrorlist/ s/^#//' /etc/pacman.conf

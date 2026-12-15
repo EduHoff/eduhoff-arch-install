@@ -7,6 +7,9 @@ pac() { sudo pacman --needed --noconfirm -S "$@"; }
 aur() { yay --needed --noconfirm -S "$@"; }
 fpk() { flatpak install -y flathub "$@"; }
 
+yay --noconfirm -Syu
+flatpak update -y
+
 # Terminal
 pac kitty
 

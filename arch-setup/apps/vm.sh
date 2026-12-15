@@ -4,6 +4,11 @@ set -euo pipefail
 [[ $EUID -ne 0 ]] || { printf '%s: Cannot be root\n' "${0##*/}" >&2; exit 1; }
 
 pac() { sudo pacman --needed --noconfirm -S "$@"; }
+aur() { yay --needed --noconfirm -S "$@"; }
+fpk() { flatpak install -y flathub "$@"; }
+
+yay --noconfirm -Syu
+flatpak update -y
 
 virt="$(systemd-detect-virt --vm 2>/dev/null || true)"
 printf '==> Detected VM environment: %s\n' "${virt:-none}"

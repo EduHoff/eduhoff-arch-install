@@ -4,6 +4,11 @@ set -euo pipefail
 [[ $EUID -ne 0 ]] || { printf '%s: Cannot be root\n' "${0##*/}" >&2; exit 1; }
 
 pac() { sudo pacman --needed --noconfirm -S "$@"; }
+aur() { yay --needed --noconfirm -S "$@"; }
+fpk() { flatpak install -y flathub "$@"; }
+
+yay --noconfirm -Syu
+flatpak update -y
 
 DOTFILES="$HOME/.dotfiles"
 REPO_URL="${EDUHOFF_DOTFILES_URL:-https://github.com/EduHoff/eduhoff-dotfiles.git}"
@@ -99,7 +104,7 @@ install_sysfile etc/my.cnf.d/server.cnf
 
 # Pacman
 install_sysfile etc/pacman.conf
-sudo pacman -Sy --noconfirm
+sudo pacman -Syu --noconfirm
 
 # GRUB
 # Note: regenerate with "sudo grub-mkconfig -o /boot/grub/grub.cfg" after changes

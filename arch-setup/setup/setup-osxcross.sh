@@ -4,6 +4,11 @@ set -euo pipefail
 [[ $EUID -ne 0 ]] || { printf '%s: Cannot be root\n' "${0##*/}" >&2; exit 1; }
 
 pac() { sudo pacman --needed --noconfirm -S "$@"; }
+aur() { yay --needed --noconfirm -S "$@"; }
+fpk() { flatpak install -y flathub "$@"; }
+
+yay --noconfirm -Syu
+flatpak update -y
 
 SDK_VERSION="13.3"
 SDK_TARBALL="MacOSX${SDK_VERSION}.sdk.tar.xz"

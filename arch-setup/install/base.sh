@@ -5,6 +5,14 @@ set -euo pipefail
 
 pac() { sudo pacman --needed --noconfirm -S "$@"; }
 
+# Mirrors (Brazil)
+sudo pacman -Syu --noconfirm reflector
+if [[ ! -f /etc/pacman.d/mirrorlist.bak ]]; then
+    sudo cp /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.bak
+fi
+sudo reflector --country Brazil --age 12 --protocol https --sort rate --save /etc/pacman.d/mirrorlist
+sudo pacman -Syyu --noconfirm
+
 # Extra pacman utility
 pac pacman-contrib
 
@@ -45,13 +53,6 @@ git config --global push.autoSetupRemote true
 git config --global gpg.format ssh
 git config --global user.signingkey "$HOME/.ssh/id_ed25519.pub"
 git config --global commit.gpgsign true
-
-# Mirrors (Brazil)
-pac reflector
-if [[ ! -f /etc/pacman.d/mirrorlist.bak ]]; then
-    sudo cp /etc/pacman.d/mirrorlist /etc/pacman.d/mirrorlist.bak
-fi
-sudo reflector --country Brazil --age 12 --protocol https --sort rate --save /etc/pacman.d/mirrorlist
 
 # GNU Stow
 pac stow
