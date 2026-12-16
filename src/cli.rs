@@ -50,7 +50,7 @@ pub enum Commands {
     /// (AI) Update local arch-setup scripts and/or dotfiles from GitHub
     Update(UpdateArgs),
 
-    /// Install optional scripts after the initial setup.
+    /// (I'll try to make better it this one) Install optional scripts after the initial setup.
     ///
     /// Displays available scripts from the local bundle (or updates them from `GitHub` with
     /// `--update`), filtering out those already installed. Useful for adding extra tools later.

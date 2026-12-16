@@ -1,22 +1,24 @@
+//! Here is the main CLI dialogue for the installer phase 1
+
 use anyhow::Result;
 
 use crate::app::{identity, partition, preflight, selection};
 use crate::cli::Cli;
 use crate::core::config::InstallConfig;
-use crate::sys::exe::{open_manual_shell, run_checked};
-use crate::sys::runner::{run_chroot_setup, run_pacstrap, stage_phase2};
+use crate::sys::{exe, runner};
 use crate::ui::prompts::{MenuOutcome, confirm, select_menu};
-use crate::ui::summary::print_install_summary;
-use crate::ui::theme::{print_banner, print_info, print_ok, print_section, print_warn};
+use crate::ui::{summary, theme};
 
+/// Or it go foward or backwards
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StepNav {
     Next,
     Back,
 }
 
+/// the phase 1 installation is orquestrated here
 pub fn run_with_cli(cli: &Cli) -> Result<()> {
-    print_banner(cli.dry_run);
+    theme::print_banner(cli.dry_run);
 
     let mut cfg = InstallConfig::from_cli(cli);
 
@@ -30,13 +32,13 @@ pub fn run_with_cli(cli: &Cli) -> Result<()> {
         match select_menu("Select installation mode:", &items, 0, false)? {
             MenuOutcome::Selected(0) => break,
             MenuOutcome::Selected(1) | MenuOutcome::ManualShell => {
-                open_manual_shell(None)?;
+                exe::open_manual_shell(None)?;
                 if !confirm("Return to the installer menu?", true)? {
                     return Ok(());
                 }
             }
             MenuOutcome::Selected(2) | MenuOutcome::Back => {
-                print_info("Exiting installer.");
+                theme::print_info("Exiting installer.");
                 return Ok(());
             }
             MenuOutcome::Selected(_) => {}
@@ -61,7 +63,7 @@ pub fn run_with_cli(cli: &Cli) -> Result<()> {
             StepNav::Next => stage += 1,
             StepNav::Back => {
                 if stage == 0 {
-                    print_info("Installation canceled by user.");
+                    theme::print_info("Installation canceled by user.");
                     return Ok(());
                 }
                 stage -= 1;
@@ -69,40 +71,40 @@ pub fn run_with_cli(cli: &Cli) -> Result<()> {
         }
     }
 
-    print_section(
+    theme::print_section(
         "6 / 6",
         "Install Base System (pacstrap + chroot + Phase 2 staging)",
     );
-    print_install_summary(&cfg);
+    summary::print_install_summary(&cfg);
 
     if !confirm("Start base Arch Linux installation now?", true)? {
-        print_info("Installation aborted before pacstrap.");
+        theme::print_info("Installation aborted before pacstrap.");
         return Ok(());
     }
 
-    run_pacstrap(&cfg, &hw)?;
-    print_ok("pacstrap completed.");
+    runner::run_pacstrap(&cfg, &hw)?;
+    theme::print_ok("pacstrap completed.");
 
-    run_chroot_setup(&cfg, hw.is_uefi)?;
-    print_ok("chroot configuration completed.");
+    runner::run_chroot_setup(&cfg, hw.is_uefi)?;
+    theme::print_ok("chroot configuration completed.");
 
-    stage_phase2(&cfg)?;
-    print_ok("Phase 2 post-install bundle staged in user's home.");
+    runner::stage_phase2(&cfg)?;
+    theme::print_ok("Phase 2 post-install bundle staged in user's home.");
 
     println!();
-    print_ok("Base installation finished!");
-    print_info(
+    theme::print_ok("Base installation finished!");
+    theme::print_info(
         "After rebooting and logging in as your new user, Phase 2 will start automatically.",
     );
 
     if !cfg.dry_run && confirm("Reboot into your new Arch Linux system now?", false)? {
-        if let Err(err) = run_checked("umount", &["-R", &cfg.target_mount.to_string_lossy()]) {
-            print_warn(&format!(
+        if let Err(err) = exe::run_checked("umount", &["-R", &cfg.target_mount.to_string_lossy()]) {
+            theme::print_warn(&format!(
                 "Failed to unmount {} cleanly ({err}); rebooting anyway.",
                 cfg.target_mount.display()
             ));
         }
-        run_checked("reboot", &[])?;
+        exe::run_checked("reboot", &[])?;
     }
 
     Ok(())

@@ -1,3 +1,5 @@
+//! Here is the build point to generate a executable file
+
 use anyhow::Result;
 use clap::Parser;
 
