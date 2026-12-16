@@ -57,7 +57,7 @@ if ! flatpak list --app --columns=application 2>/dev/null | grep -qi 'hytale'; t
         trap 'rm -rf -- "$tmp_dir"' EXIT
         if curl -fsSL -o "$tmp_dir/hytale-launcher-latest.flatpak" \
             "https://launcher.hytale.com/builds/release/linux/amd64/hytale-launcher-latest.flatpak"; then
-            flatpak install -y --noninteractive "$tmp_dir/hytale-launcher-latest.flatpak"
+            sudo flatpak install -y --noninteractive "$tmp_dir/hytale-launcher-latest.flatpak"
         else
             printf 'Warning: Failed to download Hytale launcher.\n' >&2
         fi
