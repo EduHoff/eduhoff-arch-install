@@ -68,8 +68,8 @@ stow_pkg scripts
 # Noctalia
 stow_pkg noctalia
 
-# Wofi
-stow_pkg wofi
+# Fuzzel
+stow_pkg fuzzel
 
 # GTK (nwg-look)
 stow_pkg gtk

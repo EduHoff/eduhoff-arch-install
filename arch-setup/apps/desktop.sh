@@ -37,7 +37,7 @@ sudo usermod -aG video,input greeter
 sudo systemctl enable greetd
 
 # App Launcher
-pac wofi
+pac fuzzel
 
 # Text Font
 pac noto-fonts
