@@ -1,3 +1,5 @@
+//! Entry point for the APP modules.
+
 pub mod identity;
 pub mod maintain;
 pub mod partition;

@@ -6,12 +6,16 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, Result, bail};
 
 use crate::cli::{AddArgs, Cli, UpdateArgs};
-use crate::core::config::{DotfilesSource, PostInstallManifest, default_scripts_dir};
-use crate::core::script::{ScriptEntry, discover_post_install_scripts};
-use crate::sys::runner::run_phase2_scripts;
-use crate::sys::sync::{SyncOutcome, sync_scripts_from_github};
-use crate::ui::prompts::{confirm, multi_select};
-use crate::ui::theme::{print_banner, print_info, print_ok, print_section, print_warn};
+use crate::core::config;
+use crate::core::config::DotfilesSource;
+use crate::core::config::PostInstallManifest;
+use crate::core::script;
+use crate::core::script::ScriptEntry;
+use crate::sys::runner;
+use crate::sys::sync;
+use crate::sys::sync::SyncOutcome;
+use crate::ui::prompts;
+use crate::ui::theme;
 
 const DEFAULT_DOTFILES_URL: &str = "https://github.com/EduHoff/eduhoff-dotfiles.git";
 
@@ -26,8 +30,8 @@ fn user_home() -> Result<PathBuf> {
 }
 
 pub fn run_update(cli: &Cli, args: &UpdateArgs) -> Result<()> {
-    print_banner(cli.dry_run);
-    print_section("UPDATE", "Sync arch-setup/ Scripts & Dotfiles");
+    theme::print_banner(cli.dry_run);
+    theme::print_section("UPDATE", "Sync arch-setup/ Scripts & Dotfiles");
 
     let home = user_home()?;
     let bundle_dir = args
@@ -63,8 +67,8 @@ pub fn run_update(cli: &Cli, args: &UpdateArgs) -> Result<()> {
 }
 
 pub fn run_add(cli: &Cli, args: &AddArgs) -> Result<()> {
-    print_banner(cli.dry_run);
-    print_section("ADD", "Install Additional Scripts");
+    theme::print_banner(cli.dry_run);
+    theme::print_section("ADD", "Install Additional Scripts");
 
     let home = user_home()?;
     let bundle_dir = args
@@ -84,7 +88,7 @@ pub fn run_add(cli: &Cli, args: &AddArgs) -> Result<()> {
         );
     }
 
-    let all_entries = discover_post_install_scripts(&scripts_dir)?;
+    let all_entries = script::discover_post_install_scripts(&scripts_dir)?;
     if all_entries.is_empty() {
         bail!("No scripts discovered in {}.", scripts_dir.display());
     }
@@ -98,18 +102,18 @@ pub fn run_add(cli: &Cli, args: &AddArgs) -> Result<()> {
     };
 
     if chosen_rel_paths.is_empty() {
-        print_info("No scripts selected.");
+        theme::print_info("No scripts selected.");
         return Ok(());
     }
 
-    print_info("Scripts scheduled to run:");
+    theme::print_info("Scripts scheduled to run:");
     for rel in &chosen_rel_paths {
         println!("    - {}", rel.display());
     }
     println!();
 
-    if args.scripts.is_empty() && !confirm("Run the selected script(s) now?", true)? {
-        print_info("Aborted.");
+    if args.scripts.is_empty() && !prompts::confirm("Run the selected script(s) now?", true)? {
+        theme::print_info("Aborted.");
         return Ok(());
     }
 
@@ -119,10 +123,10 @@ pub fn run_add(cli: &Cli, args: &AddArgs) -> Result<()> {
         scripts: chosen_rel_paths.clone(),
     };
 
-    run_phase2_scripts(&run_manifest, &bundle_dir, cli.dry_run)?;
+    runner::run_phase2_scripts(&run_manifest, &bundle_dir, cli.dry_run)?;
 
     if cli.dry_run {
-        print_ok("[DRY-RUN] Simulation finished; manifest was not modified.");
+        theme::print_ok("[DRY-RUN] Simulation finished; manifest was not modified.");
         return Ok(());
     }
 
@@ -139,7 +143,7 @@ pub fn run_add(cli: &Cli, args: &AddArgs) -> Result<()> {
     )
     .with_context(|| format!("Failed to update {}", manifest_path.display()))?;
 
-    print_ok(&format!(
+    theme::print_ok(&format!(
         "Installed {} script(s) and updated {}.",
         chosen_rel_paths.len(),
         manifest_path.display()
@@ -149,24 +153,24 @@ pub fn run_add(cli: &Cli, args: &AddArgs) -> Result<()> {
 }
 
 fn update_scripts_dir(scripts_dir: &Path, offline: bool, dry_run: bool) {
-    print_info(&format!("Scripts directory: {}", scripts_dir.display()));
+    theme::print_info(&format!("Scripts directory: {}", scripts_dir.display()));
 
     if offline {
-        print_warn("Offline mode (--offline): skipping GitHub check for arch-setup/.");
+        theme::print_warn("Offline mode (--offline): skipping GitHub check for arch-setup/.");
         return;
     }
 
     if dry_run {
-        print_info(&format!(
+        theme::print_info(&format!(
             "[DRY-RUN] Would check GitHub tree SHA and update {} if newer.",
             scripts_dir.display()
         ));
         return;
     }
 
-    match sync_scripts_from_github(scripts_dir, scripts_dir) {
+    match sync::sync_scripts_from_github(scripts_dir, scripts_dir) {
         SyncOutcome::UpToDate { sha } => {
-            print_ok(&format!(
+            theme::print_ok(&format!(
                 "arch-setup/ scripts are already up to date ({}).",
                 short_sha(&sha)
             ));
@@ -175,14 +179,14 @@ fn update_scripts_dir(scripts_dir: &Path, offline: bool, dry_run: bool) {
             let old = old_sha
                 .as_deref()
                 .map_or_else(|| "none".to_string(), short_sha);
-            print_ok(&format!(
+            theme::print_ok(&format!(
                 "Updated arch-setup/ from GitHub ({old} -> {}) in {}.",
                 short_sha(&new_sha),
                 scripts_dir.display()
             ));
         }
         SyncOutcome::FallbackLocal { reason } => {
-            print_warn(&format!("{reason}. Keeping existing local scripts."));
+            theme::print_warn(&format!("{reason}. Keeping existing local scripts."));
         }
     }
 }
@@ -194,7 +198,7 @@ fn update_dotfiles(
     cli: &Cli,
     no_apply: bool,
 ) -> Result<()> {
-    print_info(&format!("Dotfiles directory: {}", dotfiles_dir.display()));
+    theme::print_info(&format!("Dotfiles directory: {}", dotfiles_dir.display()));
 
     let mut should_apply = !no_apply;
 
@@ -216,7 +220,7 @@ fn update_dotfiles(
 
         let dirty = String::from_utf8_lossy(&dirty_output.stdout);
         if !dirty.trim().is_empty() {
-            print_warn(&format!(
+            theme::print_warn(&format!(
                 "Uncommitted changes detected in {}; skipping git pull to avoid overwriting local work:",
                 dotfiles_dir.display()
             ));
@@ -225,12 +229,13 @@ fn update_dotfiles(
             }
 
             if should_apply && !cli.dry_run {
-                should_apply = confirm("Re-apply local dotfiles with stow anyway?", false)?;
+                should_apply =
+                    prompts::confirm("Re-apply local dotfiles with stow anyway?", false)?;
             }
         } else if cli.offline {
-            print_warn("Offline mode (--offline): skipping git pull for dotfiles.");
+            theme::print_warn("Offline mode (--offline): skipping git pull for dotfiles.");
         } else if cli.dry_run {
-            print_info(&format!(
+            theme::print_info(&format!(
                 "[DRY-RUN] git -C {} pull --ff-only",
                 dotfiles_dir.display()
             ));
@@ -247,7 +252,7 @@ fn update_dotfiles(
             if !status.success() {
                 bail!("git pull --ff-only failed in {}", dotfiles_dir.display());
             }
-            print_ok("Dotfiles repository updated.");
+            theme::print_ok("Dotfiles repository updated.");
         }
     } else {
         if cli.offline {
@@ -258,7 +263,7 @@ fn update_dotfiles(
         }
 
         if cli.dry_run {
-            print_info(&format!(
+            theme::print_info(&format!(
                 "[DRY-RUN] git clone {repo_url} {}",
                 dotfiles_dir.display()
             ));
@@ -274,7 +279,7 @@ fn update_dotfiles(
             if !status.success() {
                 bail!("git clone for dotfiles exited with status {status}");
             }
-            print_ok("Cloned dotfiles repository.");
+            theme::print_ok("Cloned dotfiles repository.");
         }
     }
 
@@ -283,18 +288,18 @@ fn update_dotfiles(
     }
 
     let Some(dotfiles_script) = locate_dotfiles_script(scripts_dir, cli) else {
-        print_warn(
+        theme::print_warn(
             "install/dotfiles.sh not found locally; skipped re-applying stow packages and system files.",
         );
         return Ok(());
     };
 
     if cli.dry_run {
-        print_info(&format!("[DRY-RUN] bash {}", dotfiles_script.display()));
+        theme::print_info(&format!("[DRY-RUN] bash {}", dotfiles_script.display()));
         return Ok(());
     }
 
-    print_info(&format!("Applying {}", dotfiles_script.display()));
+    theme::print_info(&format!("Applying {}", dotfiles_script.display()));
     let status = Command::new("bash")
         .arg(&dotfiles_script)
         .env("EDUHOFF_DOTFILES_URL", repo_url)
@@ -308,7 +313,7 @@ fn update_dotfiles(
         bail!("{} exited with status {status}", dotfiles_script.display());
     }
 
-    print_ok("Dotfiles applied (stow links and _system files refreshed).");
+    theme::print_ok("Dotfiles applied (stow links and _system files refreshed).");
     Ok(())
 }
 
@@ -318,7 +323,10 @@ fn locate_dotfiles_script(scripts_dir: &Path, cli: &Cli) -> Option<PathBuf> {
         return Some(primary);
     }
 
-    let fallback_root = cli.scripts_dir.clone().unwrap_or_else(default_scripts_dir);
+    let fallback_root = cli
+        .scripts_dir
+        .clone()
+        .unwrap_or_else(config::default_scripts_dir);
     let fallback = fallback_root.join("install/dotfiles.sh");
     if fallback.is_file() {
         return Some(fallback);
@@ -395,7 +403,7 @@ fn pick_scripts_interactively(
         .collect();
 
     let defaults = vec![false; labels.len()];
-    let picked = multi_select(
+    let picked = prompts::multi_select(
         "Select scripts to install/run (Space to toggle, Enter to confirm):",
         &labels,
         &defaults,

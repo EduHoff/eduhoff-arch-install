@@ -1,3 +1,5 @@
+//! Here is the color of the mensagens are decided
+
 use dialoguer::theme::ColorfulTheme;
 
 const RESET: &str = "\x1b[0m";
