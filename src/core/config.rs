@@ -1,3 +1,5 @@
+//! here is where located the configuration option for the whole program
+
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};

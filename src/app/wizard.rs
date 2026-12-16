@@ -6,8 +6,8 @@ use crate::app::{identity, partition, preflight, selection};
 use crate::cli::Cli;
 use crate::core::config::InstallConfig;
 use crate::sys::{exe, runner};
-use crate::ui::prompts::{MenuOutcome, confirm, select_menu};
-use crate::ui::{summary, theme};
+use crate::ui::prompts::MenuOutcome;
+use crate::ui::{prompts, summary, theme};
 
 /// Or it go foward or backwards
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,11 +29,11 @@ pub fn run_with_cli(cli: &Cli) -> Result<()> {
             "Exit".to_string(),
         ];
 
-        match select_menu("Select installation mode:", &items, 0, false)? {
+        match prompts::select_menu("Select installation mode:", &items, 0, false)? {
             MenuOutcome::Selected(0) => break,
             MenuOutcome::Selected(1) | MenuOutcome::ManualShell => {
                 exe::open_manual_shell(None)?;
-                if !confirm("Return to the installer menu?", true)? {
+                if !prompts::confirm("Return to the installer menu?", true)? {
                     return Ok(());
                 }
             }
@@ -77,7 +77,7 @@ pub fn run_with_cli(cli: &Cli) -> Result<()> {
     );
     summary::print_install_summary(&cfg);
 
-    if !confirm("Start base Arch Linux installation now?", true)? {
+    if !prompts::confirm("Start base Arch Linux installation now?", true)? {
         theme::print_info("Installation aborted before pacstrap.");
         return Ok(());
     }
@@ -97,7 +97,7 @@ pub fn run_with_cli(cli: &Cli) -> Result<()> {
         "After rebooting and logging in as your new user, Phase 2 will start automatically.",
     );
 
-    if !cfg.dry_run && confirm("Reboot into your new Arch Linux system now?", false)? {
+    if !cfg.dry_run && prompts::confirm("Reboot into your new Arch Linux system now?", false)? {
         if let Err(err) = exe::run_checked("umount", &["-R", &cfg.target_mount.to_string_lossy()]) {
             theme::print_warn(&format!(
                 "Failed to unmount {} cleanly ({err}); rebooting anyway.",
