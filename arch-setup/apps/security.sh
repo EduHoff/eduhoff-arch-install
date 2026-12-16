@@ -15,6 +15,9 @@ pac timeshift cronie
 sudo systemctl enable --now cronie.service
 
 # Bitwarden
+if pacman -Qi nodejs >/dev/null 2>&1; then
+    sudo pacman --noconfirm -Rdd nodejs
+fi
 pac bitwarden bitwarden-cli
 
 # ClamAV

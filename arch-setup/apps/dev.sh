@@ -34,10 +34,14 @@ pac python python-pip ruff python-pytest python-debugpy
 # com certeza está faltando código python acima
 
 # npm
+if ! command -v node >/dev/null 2>&1; then
+    pac nodejs
+fi
 pac nodejs npm
 
 # Java
 pac jdk-openjdk maven gradle ant
+pac jdk25-openjdk jdk21-openjdk jdk17-openjdk jre8-openjdk
 sudo archlinux-java set java-25-openjdk
 # pac intellij-idea-oss
 # Note: archlinux-java status
@@ -57,8 +61,8 @@ pac php
 # Ruby
 # pac ruby ruby-bundler
 
-# Postman
-yay postman-bin
+# Bruno API
+fpk com.usebruno.Bruno
 
 # Godot
 pac godot
@@ -67,8 +71,8 @@ pac godot
 pac ollama
 sudo systemctl enable --now ollama.service
 aur ollama-lab-bin
-ollama pull qwen2.5-coder:7b
-ollama pull deepseek-r1:8b
+#ollama pull qwen2.5-coder:7b
+#ollama pull deepseek-r1:8b
 
 # DBeaver
 pac dbeaver
