@@ -1,7 +1,7 @@
 use crate::core::config::{DotfilesSource, InstallConfig};
 use crate::core::hardware::HardwareReport;
 use crate::core::storage::{BlockDevice, DiskAction, DiskPlan, PartitionRole};
-use crate::ui::theme::{print_danger_box, print_info, print_ok, print_warn};
+use crate::ui::theme;
 
 pub fn print_hardware_report(hw: &HardwareReport) {
     println!("  Architecture : {}", hw.arch);
@@ -74,7 +74,7 @@ pub fn print_disk_inventory(devices: &[BlockDevice]) {
 }
 
 pub fn print_disk_plan_simulation(plan: &DiskPlan) {
-    print_danger_box(&[
+    theme::print_danger_box(&[
         "DISK OPERATION SIMULATION - REVIEW CAREFULLY",
         "Check every target below before confirming any write.",
     ]);
@@ -213,13 +213,13 @@ pub fn print_install_summary(cfg: &InstallConfig) {
     }
 
     if let Some(home) = &cfg.user.existing_home_part {
-        print_ok(&format!("Existing /home preserved: {home}"));
+        theme::print_ok(&format!("Existing /home preserved: {home}"));
     }
 
     if cfg.selected_post_scripts.is_empty() {
-        print_warn("No Phase 2 post-install scripts selected.");
+        theme::print_warn("No Phase 2 post-install scripts selected.");
     } else {
-        print_info(&format!(
+        theme::print_info(&format!(
             "Phase 2 scripts scheduled ({}):",
             cfg.selected_post_scripts.len()
         ));

@@ -7,37 +7,36 @@ use clap::CommandFactory;
 use clap_complete::Shell;
 
 use crate::cli::Cli;
-use crate::core::config::default_scripts_dir;
+use crate::core::config;
 use crate::core::hardware::PreflightStatus;
-use crate::sys::exe::run_output;
-use crate::sys::probe::probe_hardware;
-use crate::sys::sync::{SyncOutcome, sync_scripts_from_github};
-use crate::ui::theme::{print_banner, print_info, print_ok, print_section, print_warn};
+use crate::sys::sync::SyncOutcome;
+use crate::sys::{exe, probe, sync};
+use crate::ui::theme;
 
 pub fn run_probe(cli: &Cli) -> Result<()> {
-    print_banner(cli.dry_run);
-    print_section("PROBE", "Hardware & Storage Inventory");
+    theme::print_banner(cli.dry_run);
+    theme::print_section("PROBE", "Hardware & Storage Inventory");
 
-    let hw = probe_hardware()?;
+    let hw = probe::probe_hardware()?;
     println!("{hw}\n");
 
     match hw.evaluate() {
-        PreflightStatus::Ok => print_ok("Preflight checks passed."),
+        PreflightStatus::Ok => theme::print_ok("Preflight checks passed."),
         PreflightStatus::Warnings(warnings) => {
             for w in warnings {
-                print_warn(&w);
+                theme::print_warn(&w);
             }
         }
         PreflightStatus::Blocked(blockers) => {
             for b in blockers {
-                print_warn(&format!("[BLOCKED] {b}"));
+                theme::print_warn(&format!("[BLOCKED] {b}"));
             }
         }
     }
 
     println!();
-    print_info("Block devices (lsblk):");
-    match run_output(
+    theme::print_info("Block devices (lsblk):");
+    match exe::run_output(
         "lsblk",
         &[
             "-o",
@@ -45,50 +44,53 @@ pub fn run_probe(cli: &Cli) -> Result<()> {
         ],
     ) {
         Ok(table) => println!("{table}"),
-        Err(err) => print_warn(&format!("Could not run lsblk: {err}")),
+        Err(err) => theme::print_warn(&format!("Could not run lsblk: {err}")),
     }
 
     Ok(())
 }
 
 pub fn run_sync(cli: &Cli, work_dir: Option<&Path>) -> Result<()> {
-    print_banner(cli.dry_run);
-    print_section("SYNC", "GitHub arch-setup/ Tree SHA Check");
+    theme::print_banner(cli.dry_run);
+    theme::print_section("SYNC", "GitHub arch-setup/ Tree SHA Check");
 
-    let source_dir = cli.scripts_dir.clone().unwrap_or_else(default_scripts_dir);
+    let source_dir = cli
+        .scripts_dir
+        .clone()
+        .unwrap_or_else(config::default_scripts_dir);
     let target_dir =
         work_dir.map_or_else(|| PathBuf::from("/tmp/eduhoff-arch-setup"), PathBuf::from);
 
-    print_info(&format!("Local source : {}", source_dir.display()));
-    print_info(&format!("Target stage : {}", target_dir.display()));
+    theme::print_info(&format!("Local source : {}", source_dir.display()));
+    theme::print_info(&format!("Target stage : {}", target_dir.display()));
 
     if cli.offline {
-        print_warn("Offline mode (--offline): skipping GitHub check.");
+        theme::print_warn("Offline mode (--offline): skipping GitHub check.");
         return Ok(());
     }
 
     if cli.dry_run {
-        print_info("[DRY-RUN] Would check GitHub tree SHA and stage updates if newer.");
+        theme::print_info("[DRY-RUN] Would check GitHub tree SHA and stage updates if newer.");
         return Ok(());
     }
 
-    match sync_scripts_from_github(&source_dir, &target_dir) {
+    match sync::sync_scripts_from_github(&source_dir, &target_dir) {
         SyncOutcome::UpToDate { sha } => {
             let short: String = sha.chars().take(8).collect();
-            print_ok(&format!("Local scripts already match GitHub ({short})."));
+            theme::print_ok(&format!("Local scripts already match GitHub ({short})."));
         }
         SyncOutcome::UpdatedFromGithub { old_sha, new_sha } => {
             let short_new: String = new_sha.chars().take(8).collect();
             let short_old: String = old_sha
                 .as_deref()
                 .map_or_else(|| "none".to_string(), |s| s.chars().take(8).collect());
-            print_ok(&format!(
+            theme::print_ok(&format!(
                 "Downloaded updated arch-setup/ ({short_old} -> {short_new}) into {}",
                 target_dir.display()
             ));
         }
         SyncOutcome::FallbackLocal { reason } => {
-            print_warn(&format!(
+            theme::print_warn(&format!(
                 "{reason}. Fallback would use {}",
                 source_dir.display()
             ));
@@ -112,7 +114,7 @@ pub fn run_man(out_dir: Option<&Path>) -> Result<()> {
             .with_context(|| format!("Failed to create man output directory {}", dir.display()))?;
         clap_mangen::generate_to(cmd, dir)
             .with_context(|| format!("Failed to generate man pages into {}", dir.display()))?;
-        print_ok(&format!(
+        theme::print_ok(&format!(
             "Generated man pages (root + subcommands) in {}",
             dir.display()
         ));
@@ -160,7 +162,7 @@ pub fn install_shell_assets(root: &Path) -> Result<()> {
 
 pub fn run_install_assets(cli: &Cli, root: &Path) -> Result<()> {
     if cli.dry_run {
-        print_info(&format!(
+        theme::print_info(&format!(
             "[DRY-RUN] Would install man pages and Bash/Zsh completions under {}",
             root.display()
         ));
@@ -172,16 +174,16 @@ pub fn run_install_assets(cli: &Cli, root: &Path) -> Result<()> {
     if root == Path::new("/") {
         match Command::new("mandb").arg("-q").status() {
             Ok(status) if status.success() => {}
-            Ok(status) => print_warn(&format!(
+            Ok(status) => theme::print_warn(&format!(
                 "mandb exited with status {status}; man pages were still installed."
             )),
-            Err(err) => print_warn(&format!(
+            Err(err) => theme::print_warn(&format!(
                 "Could not refresh mandb ({err}); man pages were still installed."
             )),
         }
     }
 
-    print_ok(&format!(
+    theme::print_ok(&format!(
         "Installed man pages and Bash/Zsh completions under {}",
         root.display()
     ));

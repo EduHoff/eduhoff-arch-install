@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use dialoguer::{Confirm, Input, MultiSelect, Password, Select};
 
-use crate::ui::theme::{print_error, theme};
+use crate::ui::theme;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuOutcome {
@@ -28,7 +28,7 @@ pub fn select_menu(
 
     let safe_default = default.min(display_items.len().saturating_sub(1));
 
-    let chosen = Select::with_theme(&theme())
+    let chosen = Select::with_theme(&theme::theme())
         .with_prompt(prompt)
         .items(&display_items)
         .default(safe_default)
@@ -46,7 +46,7 @@ pub fn select_menu(
 
 pub fn select_simple(prompt: &str, items: &[String], default: usize) -> Result<usize> {
     let safe_default = default.min(items.len().saturating_sub(1));
-    Select::with_theme(&theme())
+    Select::with_theme(&theme::theme())
         .with_prompt(prompt)
         .items(items)
         .default(safe_default)
@@ -55,7 +55,7 @@ pub fn select_simple(prompt: &str, items: &[String], default: usize) -> Result<u
 }
 
 pub fn multi_select(prompt: &str, items: &[String], defaults: &[bool]) -> Result<Vec<usize>> {
-    MultiSelect::with_theme(&theme())
+    MultiSelect::with_theme(&theme::theme())
         .with_prompt(prompt)
         .items(items)
         .defaults(defaults)
@@ -64,7 +64,7 @@ pub fn multi_select(prompt: &str, items: &[String], defaults: &[bool]) -> Result
 }
 
 pub fn confirm(prompt: &str, default: bool) -> Result<bool> {
-    Confirm::with_theme(&theme())
+    Confirm::with_theme(&theme::theme())
         .with_prompt(prompt)
         .default(default)
         .interact()
@@ -72,7 +72,7 @@ pub fn confirm(prompt: &str, default: bool) -> Result<bool> {
 }
 
 pub fn input_non_empty(prompt: &str, default: &str) -> Result<String> {
-    Input::<String>::with_theme(&theme())
+    Input::<String>::with_theme(&theme::theme())
         .with_prompt(prompt)
         .default(default.to_string())
         .validate_with(|input: &String| {
@@ -88,7 +88,7 @@ pub fn input_non_empty(prompt: &str, default: &str) -> Result<String> {
 }
 
 pub fn input_u64(prompt: &str, default: u64) -> Result<u64> {
-    Input::<u64>::with_theme(&theme())
+    Input::<u64>::with_theme(&theme::theme())
         .with_prompt(prompt)
         .default(default)
         .interact_text()
@@ -97,14 +97,14 @@ pub fn input_u64(prompt: &str, default: u64) -> Result<u64> {
 
 pub fn input_password(prompt: &str, confirm_prompt: &str) -> Result<String> {
     loop {
-        let pass = Password::with_theme(&theme())
+        let pass = Password::with_theme(&theme::theme())
             .with_prompt(prompt)
             .with_confirmation(confirm_prompt, "Passwords do not match. Try again.")
             .interact()
             .context("Failed to read password")?;
 
         if pass.is_empty() {
-            print_error("Password cannot be empty.");
+            theme::print_error("Password cannot be empty.");
             continue;
         }
         return Ok(pass);
@@ -112,7 +112,7 @@ pub fn input_password(prompt: &str, confirm_prompt: &str) -> Result<String> {
 }
 
 pub fn confirm_typed_phrase(prompt: &str, expected: &str) -> Result<bool> {
-    let typed: String = Input::with_theme(&theme())
+    let typed: String = Input::with_theme(&theme::theme())
         .with_prompt(format!(
             "{prompt} (type '{expected}' to confirm, or anything else to cancel)"
         ))

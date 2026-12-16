@@ -7,20 +7,21 @@ use anyhow::{Context, Result, bail};
 
 use crate::cli::{Cli, PostInstallArgs};
 use crate::core::config::PostInstallManifest;
-use crate::sys::exe::{edit_file_in_editor, open_manual_shell};
-use crate::sys::runner::run_phase2_scripts;
-use crate::ui::prompts::{MenuOutcome, confirm, select_menu};
-use crate::ui::theme::{print_banner, print_info, print_ok, print_section, print_warn};
+use crate::sys::exe;
+use crate::sys::runner;
+use crate::ui::prompts;
+use crate::ui::prompts::MenuOutcome;
+use crate::ui::theme;
 
 pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
-    print_banner(cli.dry_run);
-    print_section("PHASE 2", "Post-Install Setup (First Boot)");
+    theme::print_banner(cli.dry_run);
+    theme::print_section("PHASE 2", "Post-Install Setup (First Boot)");
 
     let home = PathBuf::from(env::var("HOME").context("HOME environment variable is not set")?);
     let (manifest_path, is_already_done) = resolve_manifest_path(&home, args.manifest.as_deref())?;
 
     if is_already_done {
-        print_info(&format!(
+        theme::print_info(&format!(
             "Using completed manifest at {}",
             manifest_path.display()
         ));
@@ -48,8 +49,8 @@ pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
         scripts: filtered_scripts,
     };
 
-    print_info(&format!("User    : {}", effective_manifest.username));
-    print_info(&format!("Scripts : {}", effective_manifest.scripts.len()));
+    theme::print_info(&format!("User    : {}", effective_manifest.username));
+    theme::print_info(&format!("Scripts : {}", effective_manifest.scripts.len()));
     for s in &effective_manifest.scripts {
         println!("    - {}", s.display());
     }
@@ -62,7 +63,7 @@ pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
             "Skip for now (keep hook for next login)".to_string(),
         ];
 
-        match select_menu("Phase 2 actions:", &items, 0, false)? {
+        match prompts::select_menu("Phase 2 actions:", &items, 0, false)? {
             MenuOutcome::Selected(0) => break,
             MenuOutcome::Selected(1) => {
                 let script_labels: Vec<String> = effective_manifest
@@ -71,47 +72,47 @@ pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
                     .map(|p| p.display().to_string())
                     .collect();
                 if let MenuOutcome::Selected(idx) =
-                    select_menu("Select script to edit:", &script_labels, 0, true)?
+                    prompts::select_menu("Select script to edit:", &script_labels, 0, true)?
                     && let Some(rel_script) = effective_manifest.scripts.get(idx)
                 {
                     let target = bundle_dir.join("arch-setup").join(rel_script);
                     if target.is_file() {
-                        edit_file_in_editor(&target)?;
+                        exe::edit_file_in_editor(&target)?;
                     }
                 }
             }
             MenuOutcome::Selected(2) | MenuOutcome::Back => {
-                print_info(
+                theme::print_info(
                     "Post-install deferred. Run 'eduhoff-arch-install post-install' anytime.",
                 );
                 return Ok(());
             }
-            MenuOutcome::ManualShell => open_manual_shell(Some(&bundle_dir))?,
+            MenuOutcome::ManualShell => exe::open_manual_shell(Some(&bundle_dir))?,
             MenuOutcome::Selected(_) => {}
         }
     }
 
-    run_phase2_scripts(&effective_manifest, &bundle_dir, cli.dry_run)?;
+    runner::run_phase2_scripts(&effective_manifest, &bundle_dir, cli.dry_run)?;
 
     if cli.dry_run {
-        print_ok("[DRY-RUN] Phase 2 simulation finished.");
+        theme::print_ok("[DRY-RUN] Phase 2 simulation finished.");
     } else if args.only.is_some() {
-        print_ok("Single-script run (--only) completed. Manifest and hook were preserved.");
+        theme::print_ok("Single-script run (--only) completed. Manifest and hook were preserved.");
     } else if is_already_done {
-        print_ok("Re-run from manifest.done.json completed.");
+        theme::print_ok("Re-run from manifest.done.json completed.");
     } else {
         cleanup_postinstall_hook(&home, &manifest_path);
-        print_ok("Post-install completed and first-login hook removed.");
-        if confirm(
+        theme::print_ok("Post-install completed and first-login hook removed.");
+        if prompts::confirm(
             "Reboot now to apply all desktop/group/service changes?",
             true,
         )? {
             match Command::new("systemctl").arg("reboot").status() {
                 Ok(status) if status.success() => {}
-                Ok(status) => print_warn(&format!(
+                Ok(status) => theme::print_warn(&format!(
                     "systemctl reboot exited with {status}; please reboot manually."
                 )),
-                Err(err) => print_warn(&format!(
+                Err(err) => theme::print_warn(&format!(
                     "Failed to run systemctl reboot ({err}); please reboot manually."
                 )),
             }
@@ -195,7 +196,7 @@ fn format_script_list(scripts: &[PathBuf]) -> String {
 fn cleanup_postinstall_hook(home: &Path, manifest_path: &Path) {
     let done_path = manifest_path.with_file_name("manifest.done.json");
     if let Err(err) = fs::rename(manifest_path, &done_path) {
-        print_warn(&format!(
+        theme::print_warn(&format!(
             "Could not rename {} to {}: {err}",
             manifest_path.display(),
             done_path.display()
@@ -222,7 +223,7 @@ fn cleanup_postinstall_hook(home: &Path, manifest_path: &Path) {
         }
 
         if let Err(err) = fs::write(&bash_profile, format!("{}\n", cleaned.join("\n"))) {
-            print_warn(&format!("Could not clean ~/.bash_profile hook: {err}"));
+            theme::print_warn(&format!("Could not clean ~/.bash_profile hook: {err}"));
         }
     }
 }
