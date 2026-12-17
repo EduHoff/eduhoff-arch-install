@@ -86,11 +86,13 @@ fi
 pacman --needed --noconfirm -S "${grub_pkgs[@]}"
 
 if [[ "$BOOT_MODE" == "uefi" ]]; then
-    grub_args=(--target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Arch --recheck)
     if [[ "$PORTABLE" == "true" ]]; then
-        grub_args+=(--removable)
+        grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --recheck
+    else
+        grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=Arch --recheck \
+            || printf '%s: Warning: failed to register NVRAM entry; relying on UEFI fallback binary\n' "${0##*/}" >&2
+        grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram
     fi
-    grub-install "${grub_args[@]}"
 else
     BIOS_DISK="${EDUHOFF_BIOS_DISK:-}"
     if [[ -z "$BIOS_DISK" ]]; then
