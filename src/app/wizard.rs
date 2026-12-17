@@ -9,7 +9,7 @@ use crate::sys::{exe, runner};
 use crate::ui::prompts::MenuOutcome;
 use crate::ui::{prompts, summary, theme};
 
-/// Or it go foward or backwards
+/// Or you move foward or backwards, this is all possible states 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StepNav {
     Next,

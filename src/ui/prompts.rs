@@ -5,6 +5,7 @@ use dialoguer::{Confirm, Input, MultiSelect, Password, Select};
 
 use crate::ui::theme;
 
+/// It helps separete what is a global option (aka `ManualShell` and `Back`) from what is a specific option
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuOutcome {
     Selected(usize),
@@ -73,6 +74,7 @@ pub fn confirm(prompt: &str, default: bool) -> Result<bool> {
         .context("Failed to read confirmation")
 }
 
+/// Allow the user to type something. If it's emepty, it'll use the default option intead
 pub fn input_non_empty(prompt: &str, default: &str) -> Result<String> {
     Input::<String>::with_theme(&theme::theme())
         .with_prompt(prompt)
@@ -97,6 +99,8 @@ pub fn input_u64(prompt: &str, default: u64) -> Result<u64> {
         .context("Failed to read numeric input")
 }
 
+// Allow the user to type thier password. The loop will continue while the password confirmation is
+// not the same or the password is empty
 pub fn input_password(prompt: &str, confirm_prompt: &str) -> Result<String> {
     loop {
         let pass = Password::with_theme(&theme::theme())

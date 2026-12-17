@@ -1,3 +1,5 @@
+//! Check for network and hardware requiriments to ensure the rest of the program flow can continue or not
+
 use anyhow::{Result, bail};
 
 use crate::app::wizard::StepNav;
