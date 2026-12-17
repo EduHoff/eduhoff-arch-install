@@ -1,0 +1,84 @@
+@startuml
+skinparam ActivityBackgroundColor #FEFECE
+skinparam ActivityBorderColor #A80036
+skinparam ActivityDiamondBackgroundColor #FEFECE
+skinparam ActivityDiamondBorderColor #A80036
+
+start
+
+:Parse CLI arguments & print banner;
+:Initialize InstallConfig from CLI;
+
+repeat
+  :Show main menu\n(Guided / Manual Shell / Exit);
+
+  if (Selected Manual Installation?) then (Yes)
+    :Drop into interactive Bash shell;
+    if (Return to installer menu?) then (No)
+      stop
+    else (Yes)
+    endif
+  elseif (Selected Exit?) then (Yes)
+    :Print exit message;
+    stop
+  else (Guided Installation)
+  endif
+repeat while (Returned from Manual Shell?) is (Yes)
+
+:Run preflight::run()\n(Probe firmware, CPU/GPU, disks);
+if (Preflight outcome?) then (StepNav::Back)
+  stop
+else (StepNav::Next)
+endif
+
+:Set stage = 0;
+
+repeat
+  switch (Current stage?)
+  case ( 0: Identity )
+    :Run identity::run()\n(user, hostname, timezone, dotfiles);
+  case ( 1: Partition )
+    :Run partition::run()\n(disk selection & partition layout);
+  case ( 2: Script Selection )
+    :Run selection::run()\n(optional apps/ & setup/ scripts);
+  endswitch
+
+  if (Navigation outcome?) then (StepNav::Back)
+    if (stage == 0?) then (Yes)
+      :Cancel installation;
+      stop
+    else (No)
+      :stage -= 1;
+    endif
+  else (StepNav::Next)
+    :stage += 1;
+  endif
+repeat while (stage < 3?) is (Yes)
+
+:Print installation summary (Step 6 / 6);
+
+if (Confirm base installation?) then (No)
+  :Abort before pacstrap;
+  stop
+else (Yes)
+endif
+
+if (Dry-run mode enabled?) then (Yes)
+  :Simulate pacstrap, chroot,\nand Phase 2 staging;
+else (No)
+  :runner::run_pacstrap();
+  :runner::run_chroot_setup();
+  :runner::stage_phase2();
+endif
+
+:Display completion & Phase 2 instructions;
+
+if (Not dry-run AND confirm reboot?) then (Yes)
+  :Unmount target_mount recursively (-R);
+  :Reboot into installed system;
+else (No)
+  :Exit leaving target mounted;
+endif
+
+stop
+@enduml

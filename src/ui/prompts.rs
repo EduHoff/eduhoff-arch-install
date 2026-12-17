@@ -1,3 +1,5 @@
+//! Auxiliar functions using `dialoguer` to the user interact with the Program
+
 use anyhow::{Context, Result};
 use dialoguer::{Confirm, Input, MultiSelect, Password, Select};
 

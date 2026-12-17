@@ -1,3 +1,5 @@
+//! This part runs the terminal in pratice
+
 use std::env;
 use std::fs;
 use std::io::ErrorKind;
@@ -138,7 +140,7 @@ pub fn edit_file_in_editor(file_path: &Path) -> Result<()> {
         .ok()
         .filter(|v| !v.trim().is_empty())
         .or_else(|| {
-            ["nvim", "nano", "vi"]
+            ["nvim", "vim", "nano", "vi"]
                 .into_iter()
                 .find(|bin| command_exists(bin))
                 .map(ToString::to_string)

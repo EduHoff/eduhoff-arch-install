@@ -1,3 +1,5 @@
+//! Auxiliar functions to summuary information in the terminal
+
 use crate::core::config::{DotfilesSource, InstallConfig};
 use crate::core::hardware::HardwareReport;
 use crate::core::storage::{BlockDevice, DiskAction, DiskPlan, PartitionRole};

@@ -1,0 +1,98 @@
+@startuml
+skinparam maxMessageSize 150
+skinparam sequenceMessageAlign center
+
+actor "User" as user
+participant "app\n(wizard / post_install)" as app
+participant "sys::sync" as sync
+participant "sys::runner" as runner
+participant "Target System\n(/mnt & Scripts)" as target
+participant "Remote Git\n(GitHub)" as remote
+
+== Phase 1: Live ISO Base Installation ==
+
+user -> app : eduhoff-arch-install [flags]
+activate app
+
+app -> runner : probe hardware & block devices
+activate runner
+runner --> app : HardwareInfo
+deactivate runner
+
+app -> user : interactive prompts (identity, disk, scripts)
+user --> app : InstallConfig
+
+alt online mode (default)
+    app -> sync : check_and_sync_scripts()
+    activate sync
+    sync -> remote : fetch arch-setup/ tree SHA
+    activate remote
+    remote --> sync : latest tree / scripts
+    deactivate remote
+    sync --> app : synced scripts_dir
+    deactivate sync
+else offline mode
+    note over app : Use local / ISO arch-setup/ directory
+end
+
+app -> user : print_install_summary() & confirm
+user --> app : confirmed
+
+app -> runner : run_pacstrap(&cfg, &hw)
+activate runner
+runner -> target : partition, format, mount & pacstrap.sh
+activate target
+target --> runner : base system installed
+deactivate target
+runner --> app : ok
+deactivate runner
+
+app -> runner : run_chroot_setup(&cfg, is_uefi)
+activate runner
+runner -> target : run chroot.sh via arch-chroot (user, bootloader, services)
+activate target
+target --> runner : chroot configured
+deactivate target
+runner --> app : ok
+deactivate runner
+
+app -> runner : stage_phase2(&cfg)
+activate runner
+runner -> target : copy bundle, manifest & login hook\nto ~/.eduhoff-postinstall
+activate target
+target --> runner : staged
+deactivate target
+runner --> app : ok
+deactivate runner
+
+app -> user : Base installation finished (reboot prompt)
+deactivate app
+
+== Reboot into Installed Arch Linux ==
+
+== Phase 2: Automated Post-Install ==
+
+user -> target : login as new user
+activate target
+target -> app : login hook triggers post-install
+deactivate target
+activate app
+
+app -> runner : load Phase 2 manifest
+activate runner
+
+loop for each pending script (install, apps, setup)
+    runner -> target : execute script (e.g. base.sh, desktop.sh, dotfiles.sh)
+    activate target
+    target --> runner : exit status
+    deactivate target
+    runner -> target : update manifest progress
+end
+
+runner --> app : queue completed
+deactivate runner
+
+app -> target : clean up auto-start login hook
+app --> user : Post-install finished
+deactivate app
+@enduml

@@ -1,0 +1,72 @@
+@startuml
+allowmixing
+skinparam packageStyle rectangle
+skinparam componentStyle uml2
+
+package "eduhoff-arch-install (Crate)" as crate_root {
+
+    package "main" as mod_main <<Binary>> {
+        class "main()" as fn_main <<Entrypoint>>
+    }
+
+    package "cli" as mod_cli <<Module>> {
+        class "Cli" <<Struct>>
+        enum "Commands" <<Enum>>
+        class "PostInstallArgs" <<Struct>>
+        class "UpdateArgs" <<Struct>>
+        class "AddArgs" <<Struct>>
+    }
+
+    package "app" as mod_app <<Module>> {
+        rectangle "wizard" <<Module>>
+        rectangle "preflight" <<Module>>
+        rectangle "identity" <<Module>>
+        rectangle "partition" <<Module>>
+        rectangle "selection" <<Module>>
+        rectangle "post_install" <<Module>>
+        rectangle "maintain" <<Module>>
+        rectangle "tools" <<Module>>
+    }
+
+    package "ui" as mod_ui <<Module>> {
+        rectangle "prompts" <<Module>>
+        rectangle "summary" <<Module>>
+        rectangle "theme" <<Module>>
+    }
+
+    package "core" as mod_core <<Module>> {
+        rectangle "config" <<Module>>
+        rectangle "hardware" <<Module>>
+        rectangle "script" <<Module>>
+        rectangle "storage" <<Module>>
+    }
+
+    package "sys" as mod_sys <<Module>> {
+        rectangle "disk" <<Module>>
+        rectangle "exe" <<Module>>
+        rectangle "probe" <<Module>>
+        rectangle "runner" <<Module>>
+        rectangle "sync" <<Module>>
+    }
+}
+
+folder "arch-setup (Shell Scripts)" as arch_setup {
+    folder "install" as sh_install
+    folder "apps" as sh_apps
+    folder "setup" as sh_setup
+}
+
+' Module Dependencies (use declarations / imports)
+mod_main ..> mod_cli : "parses arguments"
+mod_main ..> mod_app : "dispatches subcommands"
+
+mod_app ..> mod_cli : "reads flags & subcommand args"
+mod_app ..> mod_ui : "prompts & prints feedback"
+mod_app ..> mod_core : "builds config, plans & script lists"
+mod_app ..> mod_sys : "executes OS, disk & sync operations"
+
+mod_ui ..> mod_core : "renders InstallConfig summary"
+mod_sys ..> mod_core : "consumes config, plans & script metadata"
+mod_sys ..> arch_setup : "syncs, stages & executes"
+
+@enduml

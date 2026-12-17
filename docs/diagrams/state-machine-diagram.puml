@@ -1,0 +1,57 @@
+@startuml
+skinparam StateBackgroundColor #FEFECE
+skinparam StateBorderColor #A80036
+
+state "System Provisioning Lifecycle" as System {
+  [*] --> LiveISO
+
+  LiveISO : Booted from eduhoff-arch ISO
+  LiveISO --> ManualShell : Select Manual Installation
+  ManualShell --> LiveISO : Return to installer menu
+  LiveISO --> Phase1Wizard : Select Guided Installation
+
+  Phase1Wizard : Preflight -> Identity -> Partition -> Selection
+  Phase1Wizard --> LiveISO : Canceled at Stage 0 / Preflight
+  Phase1Wizard --> BaseInstalling : Confirmed summary (non dry-run)
+  Phase1Wizard --> DryRunSimulated : Confirmed summary (--dry-run)
+
+  DryRunSimulated --> [*]
+
+  BaseInstalling : pacstrap -> chroot -> stage ~/.eduhoff-postinstall
+  BaseInstalling --> AwaitingReboot : Staging succeeded
+
+  AwaitingReboot --> Phase2PostInstall : Reboot & first user login
+
+  Phase2PostInstall : Runs install/, apps/, and setup/ scripts
+  Phase2PostInstall --> Operational : All queued scripts completed
+  Phase2PostInstall --> Phase2Paused : Script failed or interrupted
+
+  Phase2Paused --> Phase2PostInstall : Resume via post-install --from / --only
+
+  Operational : Normal Arch Linux usage
+  Operational --> Maintenance : User runs add / update / sync
+  Maintenance --> Operational : Scripts synced or installed
+}
+
+--
+
+state "Post-Install Script Lifecycle (Manifest)" as ScriptState {
+  [*] --> Available
+
+  Available : Present in arch-setup/ bundle
+  Available --> Queued : Selected in Phase 1 or via add
+
+  Queued : Listed in manifest pending queue
+  Queued --> Running : Dispatched by post-install or add
+
+  Running --> Installed : Exit code 0
+  Running --> Failed : Non-zero exit code
+
+  Failed : Remains eligible for retry
+  Failed --> Running : Re-run via --from, --only, or add
+
+  Installed : Recorded as completed in manifest
+  Installed --> Running : Explicitly re-run via --only or add <script>
+  Installed --> [*]
+}
+@enduml
