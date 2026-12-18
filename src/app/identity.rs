@@ -7,7 +7,7 @@ use crate::app::wizard::StepNav;
 use crate::core::config::InstallConfig;
 use crate::core::hardware::{self, HardwareReport};
 use crate::sys::{exe, probe};
-use crate::ui::prompts::{self, MenuOutcome};
+use crate::ui::prompts::{self, MenuOptions, MenuOutcome};
 use crate::ui::{summary, theme};
 
 const INSPECT_MOUNT: &str = "/tmp/eduhoff-inspect-home";
@@ -15,8 +15,10 @@ const INSPECT_MOUNT: &str = "/tmp/eduhoff-inspect-home";
 pub fn run(cfg: &mut InstallConfig, hw: &HardwareReport) -> Result<StepNav> {
     theme::print_section("3 / 6", "System Identity, Existing /home & Swap");
 
-    if configure_existing_home(cfg)? == StepNav::Back {
-        return Ok(StepNav::Back);
+    match configure_existing_home(cfg)? {
+        StepNav::Next => {}
+        StepNav::Back => return Ok(StepNav::Back),
+        StepNav::Exit => return Ok(StepNav::Exit),
     }
 
     let keymap = prompts::input_non_empty("Console keyboard layout (loadkeys)", &cfg.user.keymap)?;
@@ -104,9 +106,13 @@ fn configure_existing_home(cfg: &mut InstallConfig) -> Result<StepNav> {
             .copied()
             .map(summary::format_partition_label)
             .collect();
-        match prompts::select_menu("Select the existing /home partition:", &items, 0, true)? {
+        match prompts::select_menu(
+            "Select the existing /home partition:",
+            &items,
+            MenuOptions::default(),
+        )? {
             MenuOutcome::Back => return Ok(StepNav::Back),
-            MenuOutcome::ManualShell => exe::open_manual_shell(None)?,
+            MenuOutcome::Exit => return Ok(StepNav::Exit),
             MenuOutcome::Selected(idx) => {
                 let Some(&part) = partitions.get(idx) else {
                     continue;

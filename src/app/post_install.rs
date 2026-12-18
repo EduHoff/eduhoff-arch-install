@@ -10,6 +10,7 @@ use crate::core::config::PostInstallManifest;
 use crate::sys::exe;
 use crate::sys::runner;
 use crate::ui::prompts;
+use crate::ui::prompts::MenuOptions;
 use crate::ui::prompts::MenuOutcome;
 use crate::ui::theme;
 
@@ -63,7 +64,13 @@ pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
             "Skip for now (keep hook for next login)".to_string(),
         ];
 
-        match prompts::select_menu("Phase 2 actions:", &items, 0, false)? {
+        let opts = MenuOptions {
+            allow_back: false,
+            shell_cwd: Some(&bundle_dir),
+            ..Default::default()
+        };
+
+        match prompts::select_menu("Phase 2 actions:", &items, opts)? {
             MenuOutcome::Selected(0) => break,
             MenuOutcome::Selected(1) => {
                 let script_labels: Vec<String> = effective_manifest
@@ -71,23 +78,37 @@ pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
                     .iter()
                     .map(|p| p.display().to_string())
                     .collect();
-                if let MenuOutcome::Selected(idx) =
-                    prompts::select_menu("Select script to edit:", &script_labels, 0, true)?
-                    && let Some(rel_script) = effective_manifest.scripts.get(idx)
-                {
-                    let target = bundle_dir.join("arch-setup").join(rel_script);
-                    if target.is_file() {
-                        exe::edit_file_in_editor(&target)?;
+
+                let opts = MenuOptions {
+                    allow_shell: false,
+                    allow_exit: false,
+                    ..Default::default()
+                };
+
+                match prompts::select_menu("Select script to edit:", &script_labels, opts)? {
+                    MenuOutcome::Selected(idx) => {
+                        if let Some(rel_script) = effective_manifest.scripts.get(idx) {
+                            let target = bundle_dir.join("arch-setup").join(rel_script);
+                            if target.is_file() {
+                                exe::edit_file_in_editor(&target)?;
+                            }
+                        }
                     }
+                    MenuOutcome::Back => {}
+                    MenuOutcome::Exit => unreachable!("Exit is not allowed"),
                 }
             }
-            MenuOutcome::Selected(2) | MenuOutcome::Back => {
+            MenuOutcome::Selected(2) => {
                 theme::print_info(
                     "Post-install deferred. Run 'eduhoff-arch-install post-install' anytime.",
                 );
                 return Ok(());
             }
-            MenuOutcome::ManualShell => exe::open_manual_shell(Some(&bundle_dir))?,
+            MenuOutcome::Back => unreachable!("Back is not allowed"),
+            MenuOutcome::Exit => {
+                theme::print_info("Exiting installer.");
+                return Ok(());
+            }
             MenuOutcome::Selected(_) => {}
         }
     }

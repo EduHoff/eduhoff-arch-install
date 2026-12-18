@@ -6,14 +6,15 @@ use crate::app::{identity, partition, preflight, selection};
 use crate::cli::Cli;
 use crate::core::config::InstallConfig;
 use crate::sys::{exe, runner};
-use crate::ui::prompts::MenuOutcome;
+use crate::ui::prompts::{MenuOptions, MenuOutcome};
 use crate::ui::{prompts, summary, theme};
 
-/// Or you move foward or backwards, this is all possible states 
+/// Actions possible to the flow of the wizard
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StepNav {
     Next,
     Back,
+    Exit,
 }
 
 /// the phase 1 installation is orquestrated here
@@ -23,22 +24,18 @@ pub fn run_with_cli(cli: &Cli) -> Result<()> {
     let mut cfg = InstallConfig::from_cli(cli);
 
     loop {
-        let items = vec![
-            "Guided Installation (EduHoff Wizard)".to_string(),
-            "Manual Installation (drop into Bash shell)".to_string(),
-            "Exit".to_string(),
-        ];
+        let items = vec!["Guided Installation (EduHoff Wizard)".to_string()];
 
-        match prompts::select_menu("Select installation mode:", &items, 0, false)? {
+        let opts = MenuOptions {
+            allow_back: false,
+            ..Default::default()
+        };
+
+        match prompts::select_menu("Select installation mode:", &items, opts)? {
             MenuOutcome::Selected(0) => break,
-            MenuOutcome::Selected(1) | MenuOutcome::ManualShell => {
-                exe::open_manual_shell(None)?;
-                if !prompts::confirm("Return to the installer menu?", true)? {
-                    return Ok(());
-                }
-            }
-            MenuOutcome::Selected(2) | MenuOutcome::Back => {
-                theme::print_info("Exiting installer.");
+            MenuOutcome::Back => unreachable!("Back is not allowed on start menu"),
+            MenuOutcome::Exit => {
+                theme::print_info("Installation exited by user.");
                 return Ok(());
             }
             MenuOutcome::Selected(_) => {}
@@ -46,8 +43,13 @@ pub fn run_with_cli(cli: &Cli) -> Result<()> {
     }
 
     let (nav, hw) = preflight::run(cfg.dry_run)?;
-    if nav == StepNav::Back {
-        return Ok(());
+    match nav {
+        StepNav::Next => {}
+        StepNav::Back => return Ok(()),
+        StepNav::Exit => {
+            theme::print_info("Installation exited by user.");
+            return Ok(());
+        }
     }
 
     let mut stage = 0u8;
@@ -67,6 +69,10 @@ pub fn run_with_cli(cli: &Cli) -> Result<()> {
                     return Ok(());
                 }
                 stage -= 1;
+            }
+            StepNav::Exit => {
+                theme::print_info("Installation exited by user.");
+                return Ok(());
             }
         }
     }

@@ -97,6 +97,11 @@ pub fn detect_gpu_vendor() -> GpuVendor {
     }
 }
 
+/// I suppose I will write what this functions does here
+///
+/// # Panics
+///
+/// Will panic if... I also don't know
 #[must_use]
 pub fn check_internet() -> bool {
     let timeout = Duration::from_secs(3);

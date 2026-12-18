@@ -6,7 +6,7 @@ use crate::core::storage::{
     self, BlockDevice, DEFAULT_EFI_SIZE_MIB, DiskPlan, EfiStrategy, Filesystem, PartitionMode,
 };
 use crate::sys::{disk, exe, probe};
-use crate::ui::prompts::{self, MenuOutcome};
+use crate::ui::prompts::{self, MenuOptions, MenuOutcome};
 use crate::ui::{summary, theme};
 
 pub fn run(cfg: &mut InstallConfig, is_uefi: bool) -> Result<StepNav> {
@@ -25,8 +25,7 @@ pub fn run(cfg: &mut InstallConfig, is_uefi: bool) -> Result<StepNav> {
             match prompts::select_menu(
                 "Disk already configured. What do you want to do?",
                 &keep_choices,
-                0,
-                true,
+                MenuOptions::default(),
             )? {
                 MenuOutcome::Selected(0) => return Ok(StepNav::Next),
                 MenuOutcome::Selected(1) => {
@@ -39,10 +38,7 @@ pub fn run(cfg: &mut InstallConfig, is_uefi: bool) -> Result<StepNav> {
                     theme::print_ok("Unmounted /mnt. You can now choose a new disk layout.");
                 }
                 MenuOutcome::Back => return Ok(StepNav::Back),
-                MenuOutcome::ManualShell => {
-                    exe::open_manual_shell(None)?;
-                    continue;
-                }
+                MenuOutcome::Exit => return Ok(StepNav::Exit),
                 MenuOutcome::Selected(_) => continue,
             }
         }
@@ -66,9 +62,13 @@ pub fn run(cfg: &mut InstallConfig, is_uefi: bool) -> Result<StepNav> {
             "fdisk (classic CLI partitioner)".to_string(),
         ];
 
-        match prompts::select_menu("Choose partitioning strategy:", &mode_items, 0, true)? {
+        match prompts::select_menu(
+            "Choose partitioning strategy:",
+            &mode_items,
+            MenuOptions::default(),
+        )? {
             MenuOutcome::Back => return Ok(StepNav::Back),
-            MenuOutcome::ManualShell => exe::open_manual_shell(None)?,
+            MenuOutcome::Exit => return Ok(StepNav::Exit),
             MenuOutcome::Selected(0) => {
                 if let Some(plan) = build_eduhoff_plan(cfg, &devices, &disks, is_uefi)?
                     && review_and_apply_plan(cfg, plan)?
@@ -113,14 +113,16 @@ fn build_eduhoff_plan(
         vec!["Single-disk layout (all partitions on one SSD/laptop)".to_string()]
     };
 
+    let opts = MenuOptions {
+        allow_exit: false,
+        ..Default::default()
+    };
+
     let layout_idx =
-        match prompts::select_menu("Select EduHoff disk layout:", &layout_choices, 0, true)? {
+        match prompts::select_menu("Select EduHoff disk layout:", &layout_choices, opts)? {
             MenuOutcome::Selected(i) => i,
-            MenuOutcome::ManualShell => {
-                exe::open_manual_shell(None)?;
-                return Ok(None);
-            }
             MenuOutcome::Back => return Ok(None),
+            MenuOutcome::Exit => unreachable!("Exit is not allowed"),
         };
 
     let is_dual = disks.len() >= 2 && layout_idx == 0;
@@ -265,18 +267,20 @@ fn build_portable_plan(disks: &[BlockDevice], is_uefi: bool) -> Result<Option<Di
     let labels: Vec<String> = disks.iter().map(summary::format_disk_label).collect();
     let default_idx = disks.iter().position(BlockDevice::is_usb).unwrap_or(0);
 
+    let opts = MenuOptions {
+        default: default_idx,
+        allow_exit: false,
+        ..Default::default()
+    };
+
     let disk_idx = match prompts::select_menu(
         "Select USB flash drive / portable target disk:",
         &labels,
-        default_idx,
-        true,
+        opts,
     )? {
         MenuOutcome::Selected(i) => i,
-        MenuOutcome::ManualShell => {
-            exe::open_manual_shell(None)?;
-            return Ok(None);
-        }
         MenuOutcome::Back => return Ok(None),
+        MenuOutcome::Exit => unreachable!("Exit is not allowed"),
     };
 
     let usb_disk = disks
@@ -313,7 +317,19 @@ fn build_portable_plan(disks: &[BlockDevice], is_uefi: bool) -> Result<Option<Di
 fn review_and_apply_plan(cfg: &mut InstallConfig, plan: DiskPlan) -> Result<bool> {
     summary::print_disk_plan_simulation(&plan);
 
-    if !prompts::confirm("Do you want to apply this simulated disk plan?", false)? {
+    if cfg.dry_run {
+        theme::print_info(
+            "[DRY-RUN] Simulation mode active: confirming will NOT erase or modify any disk.",
+        );
+    }
+
+    let confirm_msg = if cfg.dry_run {
+        "[DRY-RUN] Simulate applying this disk plan?"
+    } else {
+        "Do you want to apply this simulated disk plan?"
+    };
+
+    if !prompts::confirm(confirm_msg, false)? {
         theme::print_info("Disk plan canceled. Returning to partitioning menu.");
         return Ok(false);
     }
@@ -323,9 +339,10 @@ fn review_and_apply_plan(cfg: &mut InstallConfig, plan: DiskPlan) -> Result<bool
         _ => "WIPE-DISKS".to_string(),
     };
 
+    let warning_prefix = if cfg.dry_run { "[DRY-RUN] " } else { "" };
     if !prompts::confirm_typed_phrase(
         &format!(
-            "FINAL WARNING: This will permanently erase {}",
+            "{warning_prefix}FINAL WARNING: This will permanently erase {}",
             plan.target_disks_to_wipe.join(", ")
         ),
         &expected_phrase,
@@ -337,7 +354,13 @@ fn review_and_apply_plan(cfg: &mut InstallConfig, plan: DiskPlan) -> Result<bool
     disk::execute_disk_plan(&plan, cfg.dry_run)?;
     cfg.portable = plan.portable;
     cfg.disk_plan = Some(plan);
-    theme::print_ok("Disk layout applied and mounted on /mnt.");
+
+    if cfg.dry_run {
+        theme::print_ok("[DRY-RUN] Simulated disk layout accepted (no disk was modified).");
+    } else {
+        theme::print_ok("Disk layout applied and mounted on /mnt.");
+    }
+
     Ok(true)
 }
 

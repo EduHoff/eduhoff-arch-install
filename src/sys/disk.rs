@@ -194,7 +194,11 @@ pub fn execute_disk_plan(plan: &DiskPlan, dry_run: bool) -> Result<()> {
         pb.inc(1);
     }
 
-    pb.finish_with_message("Disk operations completed.");
+    if dry_run {
+        pb.finish_with_message("[DRY-RUN] Disk operations simulated (no changes made).");
+    } else {
+        pb.finish_with_message("Disk operations completed.");
+    }
     Ok(())
 }
 

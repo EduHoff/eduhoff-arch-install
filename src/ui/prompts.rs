@@ -1,49 +1,90 @@
 //! Auxiliar functions using `dialoguer` to the user interact with the Program
 
+use std::path::Path;
+
 use anyhow::{Context, Result};
 use dialoguer::{Confirm, Input, MultiSelect, Password, Select};
 
-use crate::ui::theme;
+use crate::{sys::exe, ui::theme};
 
-/// It helps separete what is a global option (aka `ManualShell` and `Back`) from what is a specific option
+/// Possible menu options
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuOutcome {
     Selected(usize),
-    ManualShell,
     Back,
+    Exit,
 }
 
+/// Struct to config what will be displayed in the menu
+#[derive(Debug, Clone, Copy)]
+pub struct MenuOptions<'a> {
+    pub default: usize,
+    pub allow_back: bool,
+    pub allow_shell: bool,
+    pub allow_exit: bool,
+    pub shell_cwd: Option<&'a Path>,
+}
+
+/// Default values for `MenuOptions`
+impl Default for MenuOptions<'_> {
+    fn default() -> Self {
+        Self {
+            default: 0,
+            allow_back: true,
+            allow_shell: true,
+            allow_exit: true,
+            shell_cwd: None,
+        }
+    }
+}
+
+/// Allow the user to choosen between default and specific
 pub fn select_menu(
     prompt: &str,
     items: &[String],
-    default: usize,
-    allow_back: bool,
+    options: MenuOptions<'_>,
 ) -> Result<MenuOutcome> {
     let mut display_items = items.to_vec();
-    let shell_idx = display_items.len();
-    display_items.push("[Open manual shell]".to_string());
 
-    let back_idx = allow_back.then(|| {
+    let shell_idx = options.allow_shell.then(|| {
+        let idx = display_items.len();
+        display_items.push("[Open manual shell]".to_string());
+        idx
+    });
+
+    let back_idx = options.allow_back.then(|| {
         let idx = display_items.len();
         display_items.push("[Back]".to_string());
         idx
     });
 
-    let safe_default = default.min(display_items.len().saturating_sub(1));
+    let exit_idx = options.allow_exit.then(|| {
+        let idx = display_items.len();
+        display_items.push("[Exit]".to_string());
+        idx
+    });
 
-    let chosen = Select::with_theme(&theme::theme())
-        .with_prompt(prompt)
-        .items(&display_items)
-        .default(safe_default)
-        .interact()
-        .context("Failed to read menu selection")?;
+    let safe_default = options.default.min(display_items.len().saturating_sub(1));
 
-    if chosen == shell_idx {
-        Ok(MenuOutcome::ManualShell)
-    } else if back_idx == Some(chosen) {
-        Ok(MenuOutcome::Back)
-    } else {
-        Ok(MenuOutcome::Selected(chosen))
+    loop {
+        let chosen = Select::with_theme(&theme::theme())
+            .with_prompt(prompt)
+            .items(&display_items)
+            .default(safe_default)
+            .interact()
+            .context("Failed to read menu selection")?;
+
+        if shell_idx == Some(chosen) {
+            exe::open_manual_shell(options.shell_cwd)?;
+        } else if back_idx == Some(chosen) {
+            return Ok(MenuOutcome::Back);
+        } else if exit_idx == Some(chosen) {
+            if confirm("Are you sure you would like to exit?", false)? {
+                return Ok(MenuOutcome::Exit);
+            }
+        } else {
+            return Ok(MenuOutcome::Selected(chosen));
+        }
     }
 }
 
@@ -66,6 +107,7 @@ pub fn multi_select(prompt: &str, items: &[String], defaults: &[bool]) -> Result
         .context("Failed to read multi-selection")
 }
 
+/// Allow the user to confirm or deny an action
 pub fn confirm(prompt: &str, default: bool) -> Result<bool> {
     Confirm::with_theme(&theme::theme())
         .with_prompt(prompt)

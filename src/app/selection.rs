@@ -7,7 +7,7 @@ use crate::core::config::{DotfilesSource, InstallConfig};
 use crate::core::script::{self, ScriptEntry};
 use crate::sys::sync::SyncOutcome;
 use crate::sys::{exe, sync};
-use crate::ui::prompts::{self, MenuOutcome};
+use crate::ui::prompts::{self, MenuOptions, MenuOutcome};
 use crate::ui::theme;
 
 fn short_sha(sha: &str) -> String {
@@ -132,8 +132,13 @@ pub fn run(cfg: &mut InstallConfig) -> Result<StepNav> {
                     "Confirm script selection and continue".to_string(),
                     "Re-select optional scripts".to_string(),
                 ];
-                match prompts::select_menu("Proceed with these scripts?", &confirm_items, 0, true)?
-                {
+
+                let opts = MenuOptions {
+                    shell_cwd: Some(&cfg.scripts_work_dir),
+                    ..Default::default()
+                };
+
+                match prompts::select_menu("Proceed with these scripts?", &confirm_items, opts)? {
                     MenuOutcome::Selected(0) => {
                         selected_optional_indices = picked;
                         sub_stage = 1;
@@ -142,9 +147,7 @@ pub fn run(cfg: &mut InstallConfig) -> Result<StepNav> {
                         selected_optional_indices = picked;
                     }
                     MenuOutcome::Back => return Ok(StepNav::Back),
-                    MenuOutcome::ManualShell => {
-                        exe::open_manual_shell(Some(&cfg.scripts_work_dir))?;
-                    }
+                    MenuOutcome::Exit => return Ok(StepNav::Exit),
                     MenuOutcome::Selected(_) => {}
                 }
             }
@@ -169,10 +172,12 @@ pub fn run(cfg: &mut InstallConfig) -> Result<StepNav> {
                     }
                     sub_stage = 0;
                 }
+                StepNav::Exit => return Ok(StepNav::Exit),
             },
             _ => match review_and_edit_scripts(cfg)? {
                 StepNav::Next => sub_stage = 3,
                 StepNav::Back => sub_stage = 1,
+                StepNav::Exit => return Ok(StepNav::Exit),
             },
         }
     }
@@ -193,9 +198,13 @@ fn choose_dotfiles_source(cfg: &mut InstallConfig) -> Result<StepNav> {
             "Skip dotfiles setup".to_string(),
         ];
 
-        match prompts::select_menu("How should dotfiles be provisioned?", &options, 0, true)? {
+        match prompts::select_menu(
+            "How should dotfiles be provisioned?",
+            &options,
+            MenuOptions::default(),
+        )? {
             MenuOutcome::Back => return Ok(StepNav::Back),
-            MenuOutcome::ManualShell => exe::open_manual_shell(None)?,
+            MenuOutcome::Exit => return Ok(StepNav::Exit),
             MenuOutcome::Selected(0) => {
                 let url = prompts::input_non_empty("Dotfiles Git repository URL", &default_url)?;
                 cfg.dotfiles = DotfilesSource::GitHub(url);
@@ -203,8 +212,10 @@ fn choose_dotfiles_source(cfg: &mut InstallConfig) -> Result<StepNav> {
             }
             MenuOutcome::Selected(1) => {
                 let chosen = if exe::command_exists("yazi")
-                    && prompts::confirm("Browse for your dotfiles directory with Yazi?", true)?
-                {
+                    && prompts::confirm(
+                        "Browse for your dotfiles directory with Yazi? (Enter the target folder, then press 'q' to confirm or 'Q' to cancel)",
+                        true,
+                    )? {
                     exe::pick_directory_with_yazi(Path::new("/"))?
                 } else {
                     None
@@ -263,9 +274,14 @@ fn review_and_edit_scripts(cfg: &InstallConfig) -> Result<StepNav> {
             labels.push(format!("Edit {}", rel.display()));
         }
 
-        match prompts::select_menu("Choose a script to edit in $EDITOR:", &labels, 0, true)? {
+        let opts = MenuOptions {
+            shell_cwd: Some(&cfg.scripts_work_dir),
+            ..Default::default()
+        };
+
+        match prompts::select_menu("Choose a script to edit in $EDITOR:", &labels, opts)? {
             MenuOutcome::Back => return Ok(StepNav::Back),
-            MenuOutcome::ManualShell => exe::open_manual_shell(Some(&cfg.scripts_work_dir))?,
+            MenuOutcome::Exit => return Ok(StepNav::Exit),
             MenuOutcome::Selected(0) => return Ok(StepNav::Next),
             MenuOutcome::Selected(idx) => {
                 let Some(rel) = idx.checked_sub(1).and_then(|i| editable.get(i)) else {

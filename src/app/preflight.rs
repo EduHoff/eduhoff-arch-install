@@ -5,13 +5,15 @@ use anyhow::{Result, bail};
 use crate::app::wizard::StepNav;
 use crate::core::hardware::{HardwareReport, PreflightStatus};
 use crate::sys::{exe, probe};
-use crate::ui::prompts::{self, MenuOutcome};
+use crate::ui::prompts::{self, MenuOptions, MenuOutcome};
 use crate::ui::{summary, theme};
 
 pub fn run(dry_run: bool) -> Result<(StepNav, HardwareReport)> {
     theme::print_section("1-2 / 6", "Network & Hardware Preflight");
 
-    ensure_network(dry_run)?;
+    if ensure_network(dry_run)? == StepNav::Exit {
+        return Ok((StepNav::Exit, probe::probe_hardware()?));
+    }
 
     if !dry_run
         && probe::check_internet()
@@ -43,12 +45,11 @@ pub fn run(dry_run: bool) -> Result<(StepNav, HardwareReport)> {
                 match prompts::select_menu(
                     "Warnings detected. How do you want to proceed?",
                     &options,
-                    0,
-                    true,
+                    MenuOptions::default(),
                 )? {
                     MenuOutcome::Selected(0) => return Ok((StepNav::Next, hw)),
-                    MenuOutcome::ManualShell => exe::open_manual_shell(None)?,
                     MenuOutcome::Back => return Ok((StepNav::Back, hw)),
+                    MenuOutcome::Exit => return Ok((StepNav::Exit, hw)),
                     MenuOutcome::Selected(_) => {}
                 }
             }
@@ -74,14 +75,13 @@ pub fn run(dry_run: bool) -> Result<(StepNav, HardwareReport)> {
                 match prompts::select_menu(
                     "Guided installation is blocked due to hardware requirements:",
                     &options,
-                    0,
-                    true,
+                    MenuOptions::default(),
                 )? {
                     MenuOutcome::Selected(1) => {
                         bail!("Aborted due to unmet hardware prerequisites.")
                     }
-                    MenuOutcome::ManualShell => exe::open_manual_shell(None)?,
                     MenuOutcome::Back => return Ok((StepNav::Back, hw)),
+                    MenuOutcome::Exit => return Ok((StepNav::Exit, hw)),
                     MenuOutcome::Selected(_) => {}
                 }
             }
@@ -89,11 +89,11 @@ pub fn run(dry_run: bool) -> Result<(StepNav, HardwareReport)> {
     }
 }
 
-fn ensure_network(dry_run: bool) -> Result<()> {
+fn ensure_network(dry_run: bool) -> Result<StepNav> {
     loop {
         if probe::check_internet() {
             theme::print_ok("Internet connection verified.");
-            return Ok(());
+            return Ok(StepNav::Next);
         }
 
         theme::print_warn("No internet connection detected.");
@@ -109,9 +109,14 @@ fn ensure_network(dry_run: bool) -> Result<()> {
         }
         options.push("Continue offline (not recommended)".to_string());
 
-        match prompts::select_menu("Network is required for pacstrap:", &options, 0, false)? {
-            MenuOutcome::ManualShell => exe::open_manual_shell(None)?,
-            MenuOutcome::Back => {}
+        let opts = MenuOptions {
+            allow_back: false,
+            ..Default::default()
+        };
+
+        match prompts::select_menu("Network is required for pacstrap:", &options, opts)? {
+            MenuOutcome::Back => unreachable!("Back is not allowed"),
+            MenuOutcome::Exit => return Ok(StepNav::Exit),
             MenuOutcome::Selected(idx) => {
                 let Some(chosen) = options.get(idx) else {
                     continue;
@@ -131,7 +136,7 @@ fn ensure_network(dry_run: bool) -> Result<()> {
                     }
                 } else {
                     theme::print_warn("Proceeding without internet verification.");
-                    return Ok(());
+                    return Ok(StepNav::Next);
                 }
             }
         }
