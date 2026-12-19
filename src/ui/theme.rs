@@ -28,6 +28,7 @@ pub fn print_banner(dry_run: bool) {
     println!();
 }
 
+/// Mostra a sessão o título da sessão atual e o número da etapa
 pub fn print_section(step: &str, title: &str) {
     println!();
     println!("{BOLD}{CYAN}==> [{step}] {title}{RESET}");

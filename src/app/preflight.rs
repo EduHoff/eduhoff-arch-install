@@ -8,6 +8,7 @@ use crate::sys::{exe, probe};
 use crate::ui::prompts::{self, MenuOptions, MenuOutcome};
 use crate::ui::{summary, theme};
 
+/// The function that runs the main logic of the preflight section
 pub fn run(dry_run: bool) -> Result<(StepNav, HardwareReport)> {
     theme::print_section("1-2 / 6", "Network & Hardware Preflight");
 
@@ -32,6 +33,7 @@ pub fn run(dry_run: bool) -> Result<(StepNav, HardwareReport)> {
                 theme::print_ok("Hardware meets all Arch Linux installation requirements.");
                 return Ok((StepNav::Next, hw));
             }
+
             PreflightStatus::Warnings(warnings) => {
                 for w in &warnings {
                     theme::print_warn(w);
@@ -53,6 +55,7 @@ pub fn run(dry_run: bool) -> Result<(StepNav, HardwareReport)> {
                     MenuOutcome::Selected(_) => {}
                 }
             }
+
             PreflightStatus::Blocked(blockers) => {
                 for b in &blockers {
                     theme::print_error(b);

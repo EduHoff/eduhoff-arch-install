@@ -53,6 +53,7 @@ pub struct HardwareReport {
     pub disk_count: usize,
 }
 
+/// It stores informations relevant for the Preflight diagnostic on the Hardware
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PreflightStatus {
     Ok,
@@ -60,6 +61,7 @@ pub enum PreflightStatus {
     Blocked(Vec<String>),
 }
 
+/// Swap size based on Red Hat recommendations
 #[must_use]
 pub fn recommended_swap_mib(ram_mib: u64, hibernation: bool) -> u64 {
     if ram_mib < 2048 {
@@ -82,6 +84,7 @@ pub fn recommended_swap_mib(ram_mib: u64, hibernation: bool) -> u64 {
 }
 
 impl HardwareReport {
+    /// This function evalute if exist any warnings or blocks on the system to the preflight be cable of display
     #[must_use]
     pub fn evaluate(&self) -> PreflightStatus {
         let mut blockers = Vec::new();

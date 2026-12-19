@@ -5,6 +5,7 @@ use crate::core::hardware::HardwareReport;
 use crate::core::storage::{BlockDevice, DiskAction, DiskPlan, PartitionRole};
 use crate::ui::theme;
 
+/// Display basic hardware information
 pub fn print_hardware_report(hw: &HardwareReport) {
     println!("  Architecture : {}", hw.arch);
     println!("  Total RAM    : {} MiB", hw.ram_mib);
