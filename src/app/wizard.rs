@@ -5,6 +5,7 @@ use anyhow::Result;
 use crate::app::{identity, partition, preflight, selection};
 use crate::cli::Cli;
 use crate::core::config::InstallConfig;
+use crate::core::hardware::HardwareReport;
 use crate::sys::{exe, runner};
 use crate::ui::prompts::{MenuOptions, MenuOutcome};
 use crate::ui::{prompts, summary, theme};
@@ -17,65 +18,59 @@ pub enum StepNav {
     Exit,
 }
 
+// State Machine of phase 1 installer
+enum Stage {
+    StartMenu,
+    Preflight,
+    Identity(HardwareReport),
+    Partition(HardwareReport),
+    Selection(HardwareReport),
+}
+
 /// the phase 1 installation is orquestrated here
 pub fn run_with_cli(cli: &Cli) -> Result<()> {
     theme::print_banner(cli.dry_run);
 
     let mut cfg = InstallConfig::from_cli(cli);
+    let mut stage = Stage::StartMenu;
 
-    loop {
-        let items = vec!["Guided Installation (EduHoff Wizard)".to_string()];
-
-        let opts = MenuOptions {
-            allow_back: false,
-            ..Default::default()
-        };
-
-        match prompts::select_menu("Select installation mode:", &items, opts)? {
-            MenuOutcome::Selected(0) => break,
-            MenuOutcome::Back => unreachable!("Back is not allowed on start menu"),
-            MenuOutcome::Exit => {
-                theme::print_info("Installation exited by user.");
-                return Ok(());
-            }
-            MenuOutcome::Selected(_) => {}
-        }
-    }
-
-    let (nav, hw) = preflight::run(cfg.dry_run)?;
-    match nav {
-        StepNav::Next => {}
-        StepNav::Back => return Ok(()),
-        StepNav::Exit => {
-            theme::print_info("Installation exited by user.");
-            return Ok(());
-        }
-    }
-
-    let mut stage = 0u8;
-    while stage < 3 {
-        let step_res = match stage {
-            0 => identity::run(&mut cfg, &hw)?,
-            1 => partition::run(&mut cfg, hw.is_uefi)?,
-            2 => selection::run(&mut cfg)?,
-            _ => StepNav::Next,
-        };
-
-        match step_res {
-            StepNav::Next => stage += 1,
-            StepNav::Back => {
-                if stage == 0 {
-                    theme::print_info("Installation canceled by user.");
-                    return Ok(());
+    let wizard_result = loop {
+        stage = match stage {
+            Stage::StartMenu => match run_start_menu()? {
+                StepNav::Next => Stage::Preflight,
+                StepNav::Back => unreachable!("Back is not allowed on start menu"),
+                StepNav::Exit => break None,
+            },
+            Stage::Preflight => {
+                let (nav, hw) = preflight::run(cfg.dry_run)?;
+                match nav {
+                    StepNav::Next => Stage::Identity(hw),
+                    StepNav::Back => Stage::StartMenu,
+                    StepNav::Exit => break None,
                 }
-                stage -= 1;
             }
-            StepNav::Exit => {
-                theme::print_info("Installation exited by user.");
-                return Ok(());
-            }
-        }
-    }
+            Stage::Identity(hw) => match identity::run(&mut cfg, &hw)? {
+                StepNav::Next => Stage::Partition(hw),
+                StepNav::Back => Stage::StartMenu,
+                StepNav::Exit => break None,
+            },
+            Stage::Partition(hw) => match partition::run(&mut cfg, hw.is_uefi)? {
+                StepNav::Next => Stage::Selection(hw),
+                StepNav::Back => Stage::Identity(hw),
+                StepNav::Exit => break None,
+            },
+            Stage::Selection(hw) => match selection::run(&mut cfg)? {
+                StepNav::Next => break Some(hw),
+                StepNav::Back => Stage::Partition(hw),
+                StepNav::Exit => break None,
+            },
+        };
+    };
+
+    let Some(hw) = wizard_result else {
+        theme::print_info("Installation exited by user.");
+        return Ok(());
+    };
 
     theme::print_section(
         "6 / 6",
@@ -114,4 +109,21 @@ pub fn run_with_cli(cli: &Cli) -> Result<()> {
     }
 
     Ok(())
+}
+
+fn run_start_menu() -> Result<StepNav> {
+    let items = vec!["Guided Installation (EduHoff Wizard)".to_string()];
+    let opts = MenuOptions {
+        allow_back: false,
+        ..Default::default()
+    };
+
+    loop {
+        match prompts::select_menu("Select installation mode:", &items, opts)? {
+            MenuOutcome::Selected(0) => return Ok(StepNav::Next),
+            MenuOutcome::Back => unreachable!("Back is not allowed on start menu"),
+            MenuOutcome::Exit => return Ok(StepNav::Exit),
+            MenuOutcome::Selected(_) => {}
+        }
+    }
 }
