@@ -29,6 +29,7 @@ package "eduhoff-arch-install (Crate)" as crate_root {
     }
 
     package "ui" as mod_ui <<Module>> {
+        rectangle "browser" <<Module>>
         rectangle "prompts" <<Module>>
         rectangle "summary" <<Module>>
         rectangle "theme" <<Module>>
@@ -61,12 +62,14 @@ mod_main ..> mod_cli : "parses arguments"
 mod_main ..> mod_app : "dispatches subcommands"
 
 mod_app ..> mod_cli : "reads flags & subcommand args"
-mod_app ..> mod_ui : "prompts & prints feedback"
+mod_app ..> mod_ui : "menus, directory browser & feedback"
 mod_app ..> mod_core : "builds config, plans & script lists"
 mod_app ..> mod_sys : "executes OS, disk & sync operations"
 
 mod_ui ..> mod_core : "renders InstallConfig summary"
+mod_ui ..> mod_sys : "opens manual shell & $EDITOR"
 mod_sys ..> mod_core : "consumes config, plans & script metadata"
+mod_sys ..> mod_ui : "prints warnings via theme"
 mod_sys ..> arch_setup : "syncs, stages & executes"
 
 @enduml

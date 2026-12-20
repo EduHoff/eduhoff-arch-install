@@ -6,12 +6,12 @@ state "System Provisioning Lifecycle" as System {
   [*] --> LiveISO
 
   LiveISO : Booted from eduhoff-arch ISO
-  LiveISO --> ManualShell : Select Manual Installation
-  ManualShell --> LiveISO : Return to installer menu
-  LiveISO --> Phase1Wizard : Select Guided Installation
+  LiveISO --> Phase1Wizard : Launch eduhoff-arch-install
 
-  Phase1Wizard : Preflight -> Identity -> Partition -> Selection
-  Phase1Wizard --> LiveISO : Canceled at Stage 0 / Preflight
+  Phase1Wizard : StartMenu <-> Preflight -> Identity <-> Partition <-> Selection
+  Phase1Wizard --> ManualShell : Select [Open manual shell] in any menu
+  ManualShell --> Phase1Wizard : Exit Bash shell (returns to active menu)
+  Phase1Wizard --> [*] : Confirmed [Exit]
   Phase1Wizard --> BaseInstalling : Confirmed summary (non dry-run)
   Phase1Wizard --> DryRunSimulated : Confirmed summary (--dry-run)
 
