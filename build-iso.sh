@@ -17,7 +17,6 @@ build_inside_container() {
     sed -i '/^file_permissions=(/a \  ["/usr/local/bin/eduhoff-arch-install"]="0:0:755"' "$profile_dir/profiledef.sh"
 
     local extra_pkgs=(
-        yazi
         neovim
         git
         parted

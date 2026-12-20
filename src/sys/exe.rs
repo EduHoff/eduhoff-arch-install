@@ -2,10 +2,9 @@
 
 use std::env;
 use std::fs;
-use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
 use indicatif::{ProgressBar, ProgressStyle};
@@ -82,57 +81,6 @@ pub fn open_manual_shell(working_dir: Option<&Path>) -> Result<()> {
 
     println!("\n==> Returned to guided installer.\n");
     Ok(())
-}
-
-pub fn pick_directory_with_yazi(start_dir: &Path) -> Result<Option<PathBuf>> {
-    if !command_exists("yazi") {
-        bail!("'yazi' is not installed or not in PATH");
-    }
-
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let cwd_file = env::temp_dir().join(format!("eduhoff-yazi-cwd-{stamp}"));
-
-    let target = if start_dir.is_dir() {
-        start_dir
-    } else {
-        Path::new("/")
-    };
-
-    let status = Command::new("yazi")
-        .arg("--cwd-file")
-        .arg(&cwd_file)
-        .arg(target)
-        .stdin(Stdio::inherit())
-        .stdout(Stdio::inherit())
-        .stderr(Stdio::inherit())
-        .status()
-        .context("Failed to run yazi")?;
-
-    let chosen = if status.success() && cwd_file.is_file() {
-        let raw = fs::read_to_string(&cwd_file).unwrap_or_default();
-        let trimmed = raw.trim();
-        if trimmed.is_empty() {
-            None
-        } else {
-            Some(PathBuf::from(trimmed))
-        }
-    } else {
-        None
-    };
-
-    if let Err(err) = fs::remove_file(&cwd_file)
-        && err.kind() != ErrorKind::NotFound
-    {
-        print_warn(&format!(
-            "Failed to remove temporary yazi cwd file {}: {err}",
-            cwd_file.display()
-        ));
-    }
-
-    Ok(chosen)
 }
 
 pub fn edit_file_in_editor(file_path: &Path) -> Result<()> {

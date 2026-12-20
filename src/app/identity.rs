@@ -6,7 +6,8 @@ use anyhow::Result;
 use crate::app::wizard::StepNav;
 use crate::core::config::InstallConfig;
 use crate::core::hardware::{self, HardwareReport};
-use crate::sys::{exe, probe};
+use crate::sys::probe;
+use crate::ui::browser::{self, BrowserOptions};
 use crate::ui::prompts::{self, MenuOptions, MenuOutcome};
 use crate::ui::{summary, theme};
 
@@ -120,13 +121,11 @@ fn configure_existing_home(cfg: &mut InstallConfig) -> Result<StepNav> {
                 cfg.user.existing_home_part = Some(part.path.clone());
                 theme::print_ok(&format!("Selected {} to be preserved as /home.", part.path));
 
-                if exe::command_exists("yazi")
-                    && prompts::confirm(
-                        "Browse this partition read-only with Yazi to pick your home folder?",
-                        true,
-                    )?
-                {
-                    inspect_home_with_yazi(cfg, &part.path)?;
+                if prompts::confirm(
+                    "Browse this partition read-only to pick your home folder?",
+                    true,
+                )? {
+                    inspect_home_directory(cfg, &part.path)?;
                 }
                 return Ok(StepNav::Next);
             }
@@ -134,12 +133,17 @@ fn configure_existing_home(cfg: &mut InstallConfig) -> Result<StepNav> {
     }
 }
 
-fn inspect_home_with_yazi(cfg: &mut InstallConfig, part_path: &str) -> Result<()> {
+fn inspect_home_directory(cfg: &mut InstallConfig, part_path: &str) -> Result<()> {
     if cfg.dry_run {
         theme::print_info(&format!(
-            "[DRY-RUN] Would mount {part_path} read-only at {INSPECT_MOUNT} and launch yazi."
+            "[DRY-RUN] Would mount {part_path} read-only at {INSPECT_MOUNT} and browse it."
         ));
-        if let Some(chosen) = exe::pick_directory_with_yazi(Path::new("/home"))? {
+        let start = Path::new("/home");
+        let opts = BrowserOptions {
+            root_limit: Some(start),
+            ..Default::default()
+        };
+        if let Some(chosen) = browser::pick_directory("Select existing home folder", start, opts)? {
             cfg.user.existing_home_selected_dir = Some(chosen.clone());
             theme::print_ok(&format!("Selected directory: {}", chosen.display()));
         }
@@ -149,12 +153,16 @@ fn inspect_home_with_yazi(cfg: &mut InstallConfig, part_path: &str) -> Result<()
     let mount_path = Path::new(INSPECT_MOUNT);
     if let Err(err) = probe::mount_read_only(part_path, mount_path) {
         theme::print_warn(&format!(
-            "Could not mount {part_path} read-only ({err}). Skipping Yazi inspection."
+            "Could not mount {part_path} read-only ({err}). Skipping home inspection."
         ));
         return Ok(());
     }
 
-    let pick_result = exe::pick_directory_with_yazi(mount_path);
+    let opts = BrowserOptions {
+        root_limit: Some(mount_path),
+        ..Default::default()
+    };
+    let pick_result = browser::pick_directory("Select existing home folder", mount_path, opts);
     if let Err(err) = probe::unmount_path(mount_path) {
         theme::print_warn(&format!(
             "Failed to unmount {}: {err}",
@@ -172,7 +180,7 @@ fn inspect_home_with_yazi(cfg: &mut InstallConfig, part_path: &str) -> Result<()
             cfg.user.existing_home_selected_dir = Some(relative);
         }
         Ok(None) => {}
-        Err(err) => theme::print_warn(&format!("Yazi inspection failed: {err}")),
+        Err(err) => theme::print_warn(&format!("Home directory inspection failed: {err}")),
     }
 
     Ok(())

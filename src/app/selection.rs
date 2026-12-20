@@ -7,6 +7,7 @@ use crate::core::config::{DotfilesSource, InstallConfig};
 use crate::core::script::{self, ScriptEntry};
 use crate::sys::sync::SyncOutcome;
 use crate::sys::{exe, sync};
+use crate::ui::browser::{self, BrowserOptions};
 use crate::ui::prompts::{self, MenuOptions, MenuOutcome};
 use crate::ui::theme;
 
@@ -194,7 +195,7 @@ fn choose_dotfiles_source(cfg: &mut InstallConfig) -> Result<StepNav> {
     loop {
         let options = vec![
             format!("Clone from GitHub ({default_url})"),
-            "Select existing local dotfiles folder (Yazi / path)".to_string(),
+            "Select existing local dotfiles folder (browse / path)".to_string(),
             "Skip dotfiles setup".to_string(),
         ];
 
@@ -211,31 +212,19 @@ fn choose_dotfiles_source(cfg: &mut InstallConfig) -> Result<StepNav> {
                 return Ok(StepNav::Next);
             }
             MenuOutcome::Selected(1) => {
-                let chosen = if exe::command_exists("yazi")
-                    && prompts::confirm(
-                        "Browse for your dotfiles directory with Yazi? (Enter the target folder, then press 'q' to confirm or 'Q' to cancel)",
-                        true,
-                    )? {
-                    exe::pick_directory_with_yazi(Path::new("/"))?
-                } else {
-                    None
+                let opts = BrowserOptions {
+                    show_hidden: true,
+                    allow_edit_files: true,
+                    ..Default::default()
                 };
-
-                let path = match chosen {
-                    Some(p) => p,
-                    None => PathBuf::from(prompts::input_non_empty(
-                        "Enter full path to local dotfiles directory",
-                        "/mnt",
-                    )?),
-                };
-
-                if !path.is_dir() && !cfg.dry_run {
-                    theme::print_warn(&format!(
-                        "'{}' does not exist or is not a directory.",
-                        path.display()
-                    ));
+                let Some(path) = browser::pick_directory(
+                    "Select local dotfiles directory",
+                    Path::new("/"),
+                    opts,
+                )?
+                else {
                     continue;
-                }
+                };
 
                 theme::print_ok(&format!("Using local dotfiles: {}", path.display()));
                 cfg.dotfiles = DotfilesSource::LocalPath(path);
