@@ -632,6 +632,99 @@ fn append_standard_mounts(
     }
 }
 
+pub fn parse_size_mib(input: &str) -> Result<u64, String> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Err("Size cannot be empty".to_string());
+    }
+    if trimmed.starts_with('-') {
+        return Err("Negative sizes are not supported".to_string());
+    }
+
+    let s = trimmed.strip_prefix('+').unwrap_or(trimmed).trim_start();
+    let split_idx = s
+        .find(|c: char| !c.is_ascii_digit() && c != '.')
+        .unwrap_or(s.len());
+    let (num_str, unit_raw) = s.split_at(split_idx);
+    let unit_trimmed = unit_raw.trim();
+
+    if num_str.is_empty() || num_str == "." {
+        return Err(format!("Invalid size '{input}'"));
+    }
+
+    let (whole_str, frac_str) = match num_str.split_once('.') {
+        Some((w, f)) => {
+            if f.is_empty() || f.contains('.') {
+                return Err(format!("Invalid decimal number '{num_str}'"));
+            }
+            (w, f)
+        }
+        None => (num_str, ""),
+    };
+
+    if frac_str.len() > 9 {
+        return Err("Too many decimal places (maximum 9)".to_string());
+    }
+
+    let whole: u128 = if whole_str.is_empty() {
+        0
+    } else {
+        whole_str
+            .parse()
+            .map_err(|_| format!("Invalid size '{input}'"))?
+    };
+
+    let frac: u128 = if frac_str.is_empty() {
+        0
+    } else {
+        frac_str
+            .parse()
+            .map_err(|_| format!("Invalid size '{input}'"))?
+    };
+
+    let frac_scale: u128 = 10u128.pow(u32::try_from(frac_str.len()).unwrap_or(0));
+
+    let unit_kib: u128 = match unit_trimmed.to_ascii_lowercase().as_str() {
+        "k" | "kib" => 1,
+        "" | "m" | "mib" => 1024,
+        "g" | "gib" => 1024 * 1024,
+        "t" | "tib" => 1024 * 1024 * 1024,
+        "p" | "pib" => 1024 * 1024 * 1024 * 1024,
+        "kb" | "mb" | "gb" | "tb" | "pb" => {
+            return Err(format!(
+                "Decimal suffix '{unit_trimmed}' is deprecated; use binary suffixes K, M, G, T (or KiB, MiB, GiB, TiB)"
+            ));
+        }
+        _ => {
+            return Err(format!(
+                "Unknown size suffix '{unit_trimmed}'. Use K, M, G, T (or KiB, MiB, GiB, TiB)"
+            ));
+        }
+    };
+
+    let whole_kib = whole
+        .checked_mul(unit_kib)
+        .ok_or_else(|| "Size value is too large".to_string())?;
+    let frac_kib = frac
+        .checked_mul(unit_kib)
+        .and_then(|v| v.checked_add(frac_scale / 2))
+        .map(|v| v / frac_scale)
+        .ok_or_else(|| "Size value is too large".to_string())?;
+    let total_kib = whole_kib
+        .checked_add(frac_kib)
+        .ok_or_else(|| "Size value is too large".to_string())?;
+
+    if total_kib == 0 {
+        return Ok(0);
+    }
+    if total_kib < 1024 {
+        return Err("Non-zero size must be at least 1 MiB (1024 KiB)".to_string());
+    }
+
+    let mib = total_kib.div_ceil(1024);
+    u64::try_from(mib).map_err(|_| "Size value is too large".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -745,5 +838,39 @@ mod tests {
         assert!(bios_plan.portable);
         assert!(bios_plan.efi_part.is_none());
         assert_eq!(bios_plan.root_part, "/dev/sdb2");
+    }
+
+    #[test]
+    fn parses_plain_and_binary_suffixes() {
+        assert_eq!(parse_size_mib("0"), Ok(0));
+        assert_eq!(parse_size_mib("0G"), Ok(0));
+        assert_eq!(parse_size_mib("8192"), Ok(8192));
+        assert_eq!(parse_size_mib("8192M"), Ok(8192));
+        assert_eq!(parse_size_mib("8192MiB"), Ok(8192));
+        assert_eq!(parse_size_mib("100G"), Ok(102_400));
+        assert_eq!(parse_size_mib("+100GiB"), Ok(102_400));
+        assert_eq!(parse_size_mib("1t"), Ok(1_048_576));
+        assert_eq!(parse_size_mib("2048K"), Ok(2));
+        assert_eq!(parse_size_mib("1500KiB"), Ok(2));
+    }
+
+    #[test]
+    fn parses_decimal_binary_sizes() {
+        assert_eq!(parse_size_mib("1.5G"), Ok(1536));
+        assert_eq!(parse_size_mib("0.5G"), Ok(512));
+        assert_eq!(parse_size_mib(".5G"), Ok(512));
+        assert_eq!(parse_size_mib("1.5T"), Ok(1_572_864));
+    }
+
+    #[test]
+    fn rejects_invalid_or_deprecated_sizes() {
+        assert!(parse_size_mib("").is_err());
+        assert!(parse_size_mib("-10G").is_err());
+        assert!(parse_size_mib("512K").is_err());
+        assert!(parse_size_mib("100GB").is_err());
+        assert!(parse_size_mib("100MB").is_err());
+        assert!(parse_size_mib("10.5.2G").is_err());
+        assert!(parse_size_mib("100.").is_err());
+        assert!(parse_size_mib("abc").is_err());
     }
 }

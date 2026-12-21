@@ -58,8 +58,10 @@ pub fn run(cfg: &mut InstallConfig, hw: &HardwareReport) -> Result<StepNav> {
         "Red Hat recommendation for {} MiB RAM (hibernation={}): {suggested_swap} MiB",
         hw.ram_mib, cfg.user.hibernation
     ));
-    cfg.user.swap_mib =
-        prompts::input_u64("Swap size in MiB (0 to disable swapfile)", suggested_swap)?;
+    cfg.user.swap_mib = prompts::input_size_mib(
+        "Swap size (e.g. 8G, 8192M, 0 to disable swapfile)",
+        suggested_swap,
+    )?;
 
     cfg.user.user_password = prompts::input_password(
         &format!("Password for user '{}'", cfg.user.username),

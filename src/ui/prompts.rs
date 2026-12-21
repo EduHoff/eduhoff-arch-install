@@ -5,7 +5,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use dialoguer::{Confirm, Input, MultiSelect, Password, Select};
 
-use crate::{sys::exe, ui::theme};
+use crate::{core::storage, sys::exe, ui::theme};
 
 /// Possible menu options
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,12 +133,28 @@ pub fn input_non_empty(prompt: &str, default: &str) -> Result<String> {
         .context("Failed to read text input")
 }
 
-pub fn input_u64(prompt: &str, default: u64) -> Result<u64> {
-    Input::<u64>::with_theme(&theme::theme())
+fn format_default_size_input(mib: u64) -> String {
+    if mib == 0 {
+        "0".to_string()
+    } else if mib.is_multiple_of(1024 * 1024) {
+        format!("{}T", mib / (1024 * 1024))
+    } else if mib.is_multiple_of(1024) {
+        format!("{}G", mib / 1024)
+    } else {
+        format!("{mib}M")
+    }
+}
+
+pub fn input_size_mib(prompt: &str, default_mib: u64) -> Result<u64> {
+    let default_text = format_default_size_input(default_mib);
+    let raw = Input::<String>::with_theme(&theme::theme())
         .with_prompt(prompt)
-        .default(default)
+        .default(default_text)
+        .validate_with(|input: &String| storage::parse_size_mib(input).map(|_| ()))
         .interact_text()
-        .context("Failed to read numeric input")
+        .context("Failed to read size input")?;
+
+    storage::parse_size_mib(&raw).map_err(anyhow::Error::msg)
 }
 
 // Allow the user to type thier password. The loop will continue while the password confirmation is

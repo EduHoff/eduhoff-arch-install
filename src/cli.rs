@@ -5,6 +5,27 @@ use std::path::PathBuf;
 use clap::{Args, Parser, Subcommand};
 use clap_complete::Shell;
 
+const SIZES_HELP: &str = "\
+SIZES:
+  Interactive size prompts (such as swap size and BTRFS root partition size)
+  accept plain numbers in MiB or values using [+]<size>{K,M,G,T,P} notation.
+  Pressing Enter without typing a value keeps the suggested default.
+
+  Numbers may be followed by binary suffixes: KiB (1024 bytes), MiB (1024^2),
+  GiB (1024^3), TiB (1024^4), and PiB (1024^5). Suffixes are case-insensitive
+  and the 'iB' part is optional, so 'G', 'g', and 'GiB' all mean the same thing.
+  Decimal values such as '1.5G' or '0.5T' are supported, and an optional leading
+  '+' (for example '+100G') is accepted for familiarity with fdisk and gdisk.
+  Negative values are not allowed.
+
+  If no suffix is given, the value is interpreted as MiB (for example, '8192'
+  means 8192 MiB). Values entered in KiB are rounded up to 1 MiB boundaries to
+  keep partitions aligned. Zero ('0') is accepted where applicable (such as
+  disabling the swapfile); any non-zero size must be at least 1 MiB (1024 KiB).
+
+  Base-10 decimal suffixes (KB, MB, GB, TB, PB) are rejected rather than
+  silently converted, to avoid ambiguity with binary units.";
+
 #[derive(Parser, Debug)]
 #[command(
     name = "eduhoff-arch-install",
@@ -12,6 +33,7 @@ use clap_complete::Shell;
     version,
     about = "My personal Arch Linux installer and post-install tool.",
     long_about = "My personal Arch Linux installer and post-install tool. It handles disk setup and base system installation from the live ISO, runs post-boot setup scripts on the new system, and helps keep scripts and dotfiles up to date.",
+    after_long_help = SIZES_HELP,
     propagate_version = true
 )]
 pub struct Cli {
@@ -60,6 +82,7 @@ pub enum Commands {
     ///
     /// Guides you through hardware checks, user setup, disk partitioning, base installation,
     /// chroot configuration, and Phase 2 staging. This is the default when no subcommand is given.
+    #[command(after_long_help = SIZES_HELP)]
     Install,
 
     /// Run or resume the Phase 2 post-install scripts on the installed system

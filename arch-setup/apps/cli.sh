@@ -78,6 +78,8 @@ pac jfsutils
 pac xfsprogs
 pac nilfs-utils
 #aur hfsprogs
+pac fdisk
+pac gdisk
 
 # Makrdown (Neovim)
 aur python-grip
