@@ -1,6 +1,6 @@
 # -*- ispell-local-dictionary: "en_US"; -*-
 #+TITLE: eduhoff-arch-install
-#+DESCRIPTION: My personal Arch Linux install and configurations
+#+DESCRIPTION: My personal Arch Linux installer and post-install tool
 #+LANGUAGE: en
 #+OPTIONS: toc:t num:nil ^:nil
 
