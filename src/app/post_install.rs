@@ -6,7 +6,9 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 
 use crate::cli::{Cli, PostInstallArgs};
+use crate::core::config::InstallConfig;
 use crate::core::config::PostInstallManifest;
+use crate::core::script;
 use crate::sys::exe;
 use crate::sys::runner;
 use crate::ui::prompts;
@@ -14,29 +16,96 @@ use crate::ui::prompts::MenuOptions;
 use crate::ui::prompts::MenuOutcome;
 use crate::ui::theme;
 
+struct LoadedManifest {
+    manifest: PostInstallManifest,
+    bundle_dir: PathBuf,
+    manifest_path: Option<PathBuf>,
+    is_already_done: bool,
+}
+
+fn load_manifest(cli: &Cli, args: &PostInstallArgs, home: &Path) -> Result<LoadedManifest> {
+    match resolve_manifest_path(home, args.manifest.as_deref()) {
+        Ok((manifest_path, is_already_done)) => {
+            if is_already_done {
+                theme::print_info(&format!(
+                    "Using completed manifest at {}",
+                    manifest_path.display()
+                ));
+            }
+
+            let bundle_dir = manifest_path
+                .parent()
+                .context("Invalid manifest path")?
+                .to_path_buf();
+
+            let raw = fs::read_to_string(&manifest_path)
+                .with_context(|| format!("Failed to read {}", manifest_path.display()))?;
+            let manifest: PostInstallManifest =
+                serde_json::from_str(&raw).context("Failed to parse post-install manifest.json")?;
+
+            Ok(LoadedManifest {
+                manifest,
+                bundle_dir,
+                manifest_path: Some(manifest_path),
+                is_already_done,
+            })
+        }
+        Err(_) if cli.dry_run && args.manifest.is_none() => build_dry_run_manifest(cli),
+        Err(err) => Err(err),
+    }
+}
+
+fn build_dry_run_manifest(cli: &Cli) -> Result<LoadedManifest> {
+    let mut cfg = InstallConfig::from_cli(cli);
+    let scripts_dir = cfg.scripts_source_dir.clone();
+
+    if !scripts_dir.is_dir() {
+        bail!(
+            "No manifest found and scripts directory '{}' does not exist. Pass --scripts-dir <PATH>.",
+            scripts_dir.display()
+        );
+    }
+
+    if let Ok(user) = env::var("USER")
+        && !user.is_empty()
+    {
+        cfg.user.username = user;
+    }
+
+    let entries = script::discover_post_install_scripts(&scripts_dir)?;
+    cfg.selected_post_scripts = entries.into_iter().map(|e| e.rel_path).collect();
+
+    let canonical = fs::canonicalize(&scripts_dir).unwrap_or(scripts_dir);
+    let bundle_dir = canonical
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+
+    theme::print_info(&format!(
+        "[DRY-RUN] No manifest found; generated in-memory manifest with {} scripts from {}",
+        cfg.selected_post_scripts.len(),
+        canonical.display()
+    ));
+
+    Ok(LoadedManifest {
+        manifest: cfg.to_post_install_manifest(),
+        bundle_dir,
+        manifest_path: None,
+        is_already_done: false,
+    })
+}
+
 pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
     theme::print_banner(cli.dry_run);
     theme::print_section("PHASE 2", "Post-Install Setup (First Boot)");
 
     let home = PathBuf::from(env::var("HOME").context("HOME environment variable is not set")?);
-    let (manifest_path, is_already_done) = resolve_manifest_path(&home, args.manifest.as_deref())?;
-
-    if is_already_done {
-        theme::print_info(&format!(
-            "Using completed manifest at {}",
-            manifest_path.display()
-        ));
-    }
-
-    let bundle_dir = manifest_path
-        .parent()
-        .context("Invalid manifest path")?
-        .to_path_buf();
-
-    let raw = fs::read_to_string(&manifest_path)
-        .with_context(|| format!("Failed to read {}", manifest_path.display()))?;
-    let manifest: PostInstallManifest =
-        serde_json::from_str(&raw).context("Failed to parse post-install manifest.json")?;
+    let LoadedManifest {
+        manifest,
+        bundle_dir,
+        manifest_path,
+        is_already_done,
+    } = load_manifest(cli, args, &home)?;
 
     let filtered_scripts = filter_scripts(
         &manifest.scripts,
@@ -121,8 +190,8 @@ pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
         theme::print_ok("Single-script run (--only) completed. Manifest and hook were preserved.");
     } else if is_already_done {
         theme::print_ok("Re-run from manifest.done.json completed.");
-    } else {
-        cleanup_postinstall_hook(&home, &manifest_path);
+    } else if let Some(manifest_path) = &manifest_path {
+        cleanup_postinstall_hook(&home, manifest_path);
         theme::print_ok("Post-install completed and first-login hook removed.");
         if prompts::confirm(
             "Reboot now to apply all desktop/group/service changes?",
@@ -139,7 +208,6 @@ pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
             }
         }
     }
-
     Ok(())
 }
 

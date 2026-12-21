@@ -15,7 +15,7 @@ use clap_complete::Shell;
     propagate_version = true
 )]
 pub struct Cli {
-    /// (AI) Simulate destructive operations (disk wipe, pacstrap, chroot, scripts) without executing them
+    /// Simulate destructive operations (disk wipe, pacstrap, chroot, scripts) without executing them
     #[arg(short = 'n', long, global = true)]
     pub dry_run: bool,
 
@@ -41,7 +41,7 @@ pub struct Cli {
 
 #[derive(Subcommand, Debug)]
 pub enum Commands {
-    /// (AI) Run Phase 1 interactive installer wizard (default when no subcommand is given)
+    /// Run Phase 1 interactive installer wizard (default when no subcommand is given)
     Install,
 
     /// (AI) Run or resume Phase 2 post-install scripts on the installed system

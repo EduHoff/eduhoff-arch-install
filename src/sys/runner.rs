@@ -272,6 +272,10 @@ pub fn run_phase2_scripts(
         pb.inc(1);
     }
 
-    pb.finish_with_message("All Phase 2 scripts completed.");
+    if dry_run {
+        pb.finish_with_message("[DRY-RUN] Phase 2 scripts simulated (none executed).");
+    } else {
+        pb.finish_with_message("All Phase 2 scripts completed.");
+    }
     Ok(())
 }
