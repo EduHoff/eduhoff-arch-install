@@ -5,9 +5,11 @@ use clap::Parser;
 
 use eduhoff_arch_install::app::{maintain, post_install, tools, wizard};
 use eduhoff_arch_install::cli::{Cli, Commands};
+use eduhoff_arch_install::ui::theme;
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    theme::set_dry_run(cli.dry_run);
 
     match &cli.command {
         None | Some(Commands::Install) => wizard::run_with_cli(&cli),

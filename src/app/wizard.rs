@@ -36,7 +36,7 @@ pub fn run_with_cli(cli: &Cli) -> Result<()> {
 
     let wizard_result = loop {
         stage = match stage {
-            Stage::StartMenu => match run_start_menu()? {
+            Stage::StartMenu => match run_start_menu(cfg.dry_run)? {
                 StepNav::Next => Stage::Preflight,
                 StepNav::Back => unreachable!("Back is not allowed on start menu"),
                 StepNav::Exit => break None,
@@ -68,7 +68,11 @@ pub fn run_with_cli(cli: &Cli) -> Result<()> {
     };
 
     let Some(hw) = wizard_result else {
-        theme::print_info("Installation exited by user.");
+        if cfg.dry_run {
+            theme::print_dry_run("Simulation exited by user.");
+        } else {
+            theme::print_info("Installation exited by user.");
+        }
         return Ok(());
     };
 
@@ -76,50 +80,92 @@ pub fn run_with_cli(cli: &Cli) -> Result<()> {
         "6 / 6",
         "Install Base System (pacstrap + chroot + Phase 2 staging)",
     );
+
     summary::print_install_summary(&cfg);
 
-    if !prompts::confirm("Start base Arch Linux installation now?", true)? {
-        theme::print_info("Installation aborted before pacstrap.");
+    if cfg.dry_run {
+        theme::print_dry_run(
+            "Simulation mode active: pacstrap, chroot, and staging commands will only be printed.",
+        );
+    }
+
+    let confirm_prompt = if cfg.dry_run {
+        "[DRY-RUN] Simulate base Arch Linux installation now?"
+    } else {
+        "Start base Arch Linux installation now?"
+    };
+    if !prompts::confirm(confirm_prompt, true)? {
+        if cfg.dry_run {
+            theme::print_dry_run("Simulation aborted before pacstrap.");
+        } else {
+            theme::print_info("Installation aborted before pacstrap.");
+        }
         return Ok(());
     }
 
     runner::run_pacstrap(&cfg, &hw)?;
-    theme::print_ok("pacstrap completed.");
+    if cfg.dry_run {
+        theme::print_dry_run("pacstrap simulated.");
+    } else {
+        theme::print_ok("pacstrap completed.");
+    }
 
     runner::run_chroot_setup(&cfg, hw.is_uefi)?;
-    theme::print_ok("chroot configuration completed.");
+    if cfg.dry_run {
+        theme::print_dry_run("chroot configuration simulated.");
+    } else {
+        theme::print_ok("chroot configuration completed.");
+    }
 
     runner::stage_phase2(&cfg)?;
-    theme::print_ok("Phase 2 post-install bundle staged in user's home.");
+    if cfg.dry_run {
+        theme::print_dry_run("Phase 2 post-install bundle staging simulated.");
+    } else {
+        theme::print_ok("Phase 2 post-install bundle staged in user's home.");
+    }
 
     println!();
-    theme::print_ok("Base installation finished!");
-    theme::print_info(
-        "After rebooting and logging in as your new user, Phase 2 will start automatically.",
-    );
+    if cfg.dry_run {
+        theme::print_dry_run("Base installation simulation finished. No system changes were made.");
+        theme::print_dry_run(
+            "Reboot skipped in simulation mode. Re-run without --dry-run to install for real.",
+        );
+    } else {
+        theme::print_ok("Base installation finished!");
+        theme::print_info(
+            "After rebooting and logging in as your new user, Phase 2 will start automatically.",
+        );
 
-    if !cfg.dry_run && prompts::confirm("Reboot into your new Arch Linux system now?", false)? {
-        if let Err(err) = exe::run_checked("umount", &["-R", &cfg.target_mount.to_string_lossy()]) {
-            theme::print_warn(&format!(
-                "Failed to unmount {} cleanly ({err}); rebooting anyway.",
-                cfg.target_mount.display()
-            ));
+        if prompts::confirm("Reboot into your new Arch Linux system now?", false)? {
+            if let Err(err) =
+                exe::run_checked("umount", &["-R", &cfg.target_mount.to_string_lossy()])
+            {
+                theme::print_warn(&format!(
+                    "Failed to unmount {} cleanly ({err}); rebooting anyway.",
+                    cfg.target_mount.display()
+                ));
+            }
+            exe::run_checked("reboot", &[])?;
         }
-        exe::run_checked("reboot", &[])?;
     }
 
     Ok(())
 }
 
-fn run_start_menu() -> Result<StepNav> {
+fn run_start_menu(dry_run: bool) -> Result<StepNav> {
     let items = vec!["Guided Installation (EduHoff Wizard)".to_string()];
     let opts = MenuOptions {
         allow_back: false,
         ..Default::default()
     };
+    let prompt = if dry_run {
+        "[DRY-RUN] Select installation mode:"
+    } else {
+        "Select installation mode:"
+    };
 
     loop {
-        match prompts::select_menu("Select installation mode:", &items, opts)? {
+        match prompts::select_menu(prompt, &items, opts)? {
             MenuOutcome::Selected(0) => return Ok(StepNav::Next),
             MenuOutcome::Back => unreachable!("Back is not allowed on start menu"),
             MenuOutcome::Exit => return Ok(StepNav::Exit),

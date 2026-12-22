@@ -24,15 +24,15 @@ pub fn run(cfg: &mut InstallConfig, hw: &HardwareReport) -> Result<StepNav> {
 
     let keymap = prompts::input_non_empty("Console keyboard layout (loadkeys)", &cfg.user.keymap)?;
     cfg.user.keymap = keymap;
-    if !cfg.dry_run {
-        if let Err(err) = probe::load_keymap(&cfg.user.keymap) {
-            theme::print_warn(&format!(
-                "Could not apply loadkeys '{}': {err}",
-                cfg.user.keymap
-            ));
-        } else {
-            theme::print_ok(&format!("Loaded keymap '{}'.", cfg.user.keymap));
-        }
+    if cfg.dry_run {
+        theme::print_dry_run(&format!("Would run loadkeys '{}'.", cfg.user.keymap));
+    } else if let Err(err) = probe::load_keymap(&cfg.user.keymap) {
+        theme::print_warn(&format!(
+            "Could not apply loadkeys '{}': {err}",
+            cfg.user.keymap
+        ));
+    } else {
+        theme::print_ok(&format!("Loaded keymap '{}'.", cfg.user.keymap));
     }
 
     let default_user = cfg
@@ -139,15 +139,17 @@ fn configure_existing_home(cfg: &mut InstallConfig) -> Result<StepNav> {
 
 fn inspect_home_directory(cfg: &mut InstallConfig, part_path: &str) -> Result<()> {
     if cfg.dry_run {
-        theme::print_info(&format!(
-            "[DRY-RUN] Would mount {part_path} read-only at {INSPECT_MOUNT} and browse it."
+        theme::print_dry_run(&format!(
+            "Would mount {part_path} read-only at {INSPECT_MOUNT}. Browsing local /home instead."
         ));
         let start = Path::new("/home");
         let opts = BrowserOptions {
             root_limit: Some(start),
             ..Default::default()
         };
-        if let Some(chosen) = browser::pick_directory("Select existing home folder", start, opts)? {
+        if let Some(chosen) =
+            browser::pick_directory("[DRY-RUN] Select existing home folder", start, opts)?
+        {
             cfg.user.existing_home_selected_dir = Some(chosen.clone());
             theme::print_ok(&format!("Selected directory: {}", chosen.display()));
         }

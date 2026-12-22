@@ -16,11 +16,12 @@ pub fn run(dry_run: bool) -> Result<(StepNav, HardwareReport)> {
         return Ok((StepNav::Exit, probe::probe_hardware()?));
     }
 
-    if !dry_run
-        && probe::check_internet()
-        && let Err(err) = probe::enable_ntp()
-    {
-        theme::print_warn(&format!("Could not enable NTP ({err}); continuing."));
+    if probe::check_internet() {
+        if dry_run {
+            theme::print_dry_run("Skipped enabling NTP (timedatectl set-ntp true).");
+        } else if let Err(err) = probe::enable_ntp() {
+            theme::print_warn(&format!("Could not enable NTP ({err}); continuing."));
+        }
     }
 
     loop {
@@ -63,10 +64,7 @@ pub fn run(dry_run: bool) -> Result<(StepNav, HardwareReport)> {
                 println!();
 
                 if dry_run
-                    && prompts::confirm(
-                        "Dry-run active: bypass hardware blockers for testing?",
-                        false,
-                    )?
+                    && prompts::confirm("[DRY-RUN] Bypass hardware blockers for testing?", false)?
                 {
                     return Ok((StepNav::Next, hw));
                 }
@@ -127,13 +125,13 @@ fn ensure_network(dry_run: bool) -> Result<StepNav> {
                 if chosen.starts_with("Retry") {
                 } else if chosen.contains("iwctl") {
                     if dry_run {
-                        theme::print_info("[DRY-RUN] Would launch iwctl.");
+                        theme::print_dry_run("Would launch iwctl.");
                     } else if let Err(err) = exe::run_checked("iwctl", &[]) {
                         theme::print_warn(&format!("iwctl exited with an error: {err}"));
                     }
                 } else if chosen.contains("nmtui") {
                     if dry_run {
-                        theme::print_info("[DRY-RUN] Would launch nmtui.");
+                        theme::print_dry_run("Would launch nmtui.");
                     } else if let Err(err) = exe::run_checked("nmtui", &[]) {
                         theme::print_warn(&format!("nmtui exited with an error: {err}"));
                     }

@@ -112,8 +112,17 @@ pub fn run_add(cli: &Cli, args: &AddArgs) -> Result<()> {
     }
     println!();
 
-    if args.scripts.is_empty() && !prompts::confirm("Run the selected script(s) now?", true)? {
-        theme::print_info("Aborted.");
+    let confirm_prompt = if cli.dry_run {
+        "[DRY-RUN] Simulate running the selected script(s) now?"
+    } else {
+        "Run the selected script(s) now?"
+    };
+    if args.scripts.is_empty() && !prompts::confirm(confirm_prompt, true)? {
+        if cli.dry_run {
+            theme::print_dry_run("Simulation aborted.");
+        } else {
+            theme::print_info("Aborted.");
+        }
         return Ok(());
     }
 
@@ -126,7 +135,7 @@ pub fn run_add(cli: &Cli, args: &AddArgs) -> Result<()> {
     runner::run_phase2_scripts(&run_manifest, &bundle_dir, cli.dry_run)?;
 
     if cli.dry_run {
-        theme::print_ok("[DRY-RUN] Simulation finished; manifest was not modified.");
+        theme::print_dry_run("Simulation finished. Manifest was not modified.");
         return Ok(());
     }
 
@@ -161,8 +170,8 @@ fn update_scripts_dir(scripts_dir: &Path, offline: bool, dry_run: bool) {
     }
 
     if dry_run {
-        theme::print_info(&format!(
-            "[DRY-RUN] Would check GitHub tree SHA and update {} if newer.",
+        theme::print_dry_run(&format!(
+            "Would check GitHub tree SHA and update {} if newer.",
             scripts_dir.display()
         ));
         return;
@@ -235,10 +244,7 @@ fn update_dotfiles(
         } else if cli.offline {
             theme::print_warn("Offline mode (--offline): skipping git pull for dotfiles.");
         } else if cli.dry_run {
-            theme::print_info(&format!(
-                "[DRY-RUN] git -C {} pull --ff-only",
-                dotfiles_dir.display()
-            ));
+            theme::print_dry_run(&format!("git -C {} pull --ff-only", dotfiles_dir.display()));
         } else {
             let status = Command::new("git")
                 .arg("-C")
@@ -263,10 +269,7 @@ fn update_dotfiles(
         }
 
         if cli.dry_run {
-            theme::print_info(&format!(
-                "[DRY-RUN] git clone {repo_url} {}",
-                dotfiles_dir.display()
-            ));
+            theme::print_dry_run(&format!("git clone {repo_url} {}", dotfiles_dir.display()));
         } else {
             let status = Command::new("git")
                 .args(["clone", repo_url])
@@ -295,7 +298,7 @@ fn update_dotfiles(
     };
 
     if cli.dry_run {
-        theme::print_info(&format!("[DRY-RUN] bash {}", dotfiles_script.display()));
+        theme::print_dry_run(&format!("bash {}", dotfiles_script.display()));
         return Ok(());
     }
 

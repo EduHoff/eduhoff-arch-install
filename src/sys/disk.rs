@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 
 use crate::core::storage::{DiskAction, DiskPlan, Filesystem, PartitionMode, PartitionRole};
 use crate::sys::exe::{create_progress_bar, run_checked};
-use crate::ui::theme::print_warn;
+use crate::ui::theme;
 
 pub fn run_interactive_partitioner(mode: PartitionMode, disk_path: &str) -> Result<()> {
     let tool = match mode {
@@ -22,7 +22,7 @@ pub fn run_interactive_partitioner(mode: PartitionMode, disk_path: &str) -> Resu
 
 pub fn release_disk_before_wipe(disk: &str, target_mount: &str) {
     if let Err(err) = Command::new("umount").args(["-R", target_mount]).status() {
-        print_warn(&format!(
+        theme::print_warn(&format!(
             "Failed to execute umount -R {target_mount}: {err}"
         ));
     }
@@ -46,7 +46,7 @@ pub fn release_disk_before_wipe(disk: &str, target_mount: &str) {
                 }
             }
         }
-        Err(err) => print_warn(&format!(
+        Err(err) => theme::print_warn(&format!(
             "Failed to inspect mounts on {disk} via lsblk: {err}"
         )),
     }
@@ -72,14 +72,23 @@ pub fn execute_disk_plan(plan: &DiskPlan, dry_run: bool) -> Result<()> {
     });
 
     let ordered: Vec<&DiskAction> = non_mounts.into_iter().chain(mounts).collect();
-    let pb = create_progress_bar(ordered.len() as u64, "Applying disk plan...");
+    let pb = create_progress_bar(
+        ordered.len() as u64,
+        if dry_run {
+            "Simulating disk plan..."
+        } else {
+            "Applying disk plan..."
+        },
+    );
 
     for action in ordered {
         match action {
             DiskAction::WipeAndCreateGpt { disk } => {
                 pb.set_message(format!("Wiping {disk} and creating GPT table"));
                 if dry_run {
-                    pb.println(format!("[DRY-RUN] umount -R /mnt && wipefs -a {disk} && parted -s {disk} mklabel gpt"));
+                    pb.println(theme::format_dry_run(&format!(
+                        "umount -R /mnt && wipefs -a {disk} && parted -s {disk} mklabel gpt"
+                    )));
                 } else {
                     release_disk_before_wipe(disk, "/mnt");
                     run_checked("wipefs", &["-a", disk])?;
@@ -101,9 +110,9 @@ pub fn execute_disk_plan(plan: &DiskPlan, dry_run: bool) -> Result<()> {
             } => {
                 pb.set_message(format!("Creating partition {part_num} ({name}) on {disk}"));
                 if dry_run {
-                    pb.println(format!(
-                        "[DRY-RUN] parted -s {disk} mkpart {name} {start} {end} (role={role:?})"
-                    ));
+                    pb.println(theme::format_dry_run(&format!(
+                        "parted -s {disk} mkpart {name} {start} {end} (role={role:?})"
+                    )));
                 } else {
                     run_checked("parted", &["-s", disk, "mkpart", name, start, end])?;
                     let num_str = part_num.to_string();
@@ -147,9 +156,9 @@ pub fn execute_disk_plan(plan: &DiskPlan, dry_run: bool) -> Result<()> {
             } => {
                 pb.set_message(format!("Creating BTRFS subvolumes on {part_path}"));
                 if dry_run {
-                    pb.println(format!(
-                        "[DRY-RUN] mount {part_path} /mnt -> create subvolumes {subvolumes:?} -> umount /mnt",
-                    ));
+                    pb.println(theme::format_dry_run(&format!(
+                        "mount {part_path} /mnt -> create subvolumes {subvolumes:?} -> umount /mnt"
+                    )));
                 } else {
                     fs::create_dir_all("/mnt")?;
                     run_checked("mount", &[part_path, "/mnt"])?;
@@ -182,9 +191,9 @@ pub fn execute_disk_plan(plan: &DiskPlan, dry_run: bool) -> Result<()> {
                 };
                 pb.set_message(format!("Mounting preserved {part_path} -> {full_target}"));
                 if dry_run {
-                    pb.println(format!(
-                        "[DRY-RUN] mount {part_path} {full_target} ({reason})"
-                    ));
+                    pb.println(theme::format_dry_run(&format!(
+                        "mount {part_path} {full_target} ({reason})"
+                    )));
                 } else {
                     mount_with_opts(part_path, &full_target, None, false, &pb)?;
                 }
@@ -195,7 +204,9 @@ pub fn execute_disk_plan(plan: &DiskPlan, dry_run: bool) -> Result<()> {
     }
 
     if dry_run {
-        pb.finish_with_message("[DRY-RUN] Disk operations simulated (no changes made).");
+        pb.finish_with_message(theme::format_dry_run(
+            "Disk operations simulated (no changes made).",
+        ));
     } else {
         pb.finish_with_message("Disk operations completed.");
     }
@@ -205,11 +216,11 @@ pub fn execute_disk_plan(plan: &DiskPlan, dry_run: bool) -> Result<()> {
 fn run_best_effort(program: &str, args: &[&str]) {
     match Command::new(program).args(args).status() {
         Ok(status) if status.success() => {}
-        Ok(status) => print_warn(&format!(
+        Ok(status) => theme::print_warn(&format!(
             "{program} {} exited with {status} (continuing)",
             args.join(" ")
         )),
-        Err(err) => print_warn(&format!(
+        Err(err) => theme::print_warn(&format!(
             "Failed to execute {program} {}: {err} (continuing)",
             args.join(" ")
         )),
@@ -226,30 +237,36 @@ fn format_partition(
     match fs {
         Filesystem::Fat32 => {
             if dry_run {
-                pb.println(format!("[DRY-RUN] mkfs.fat -F 32 -n {label} {part_path}"));
+                pb.println(theme::format_dry_run(&format!(
+                    "mkfs.fat -F 32 -n {label} {part_path}"
+                )));
             } else {
                 run_checked("mkfs.fat", &["-F", "32", "-n", label, part_path])?;
             }
         }
         Filesystem::Btrfs => {
             if dry_run {
-                pb.println(format!("[DRY-RUN] mkfs.btrfs -f -L {label} {part_path}"));
+                pb.println(theme::format_dry_run(&format!(
+                    "mkfs.btrfs -f -L {label} {part_path}"
+                )));
             } else {
                 run_checked("mkfs.btrfs", &["-f", "-L", label, part_path])?;
             }
         }
         Filesystem::Ext4 => {
             if dry_run {
-                pb.println(format!("[DRY-RUN] mkfs.ext4 -F -L {label} {part_path}"));
+                pb.println(theme::format_dry_run(&format!(
+                    "mkfs.ext4 -F -L {label} {part_path}"
+                )));
             } else {
                 run_checked("mkfs.ext4", &["-F", "-L", label, part_path])?;
             }
         }
         Filesystem::Ext4NoJournal => {
             if dry_run {
-                pb.println(format!(
-                    "[DRY-RUN] mkfs.ext4 -F -O ^has_journal -L {label} {part_path}"
-                ));
+                pb.println(theme::format_dry_run(&format!(
+                    "mkfs.ext4 -F -O ^has_journal -L {label} {part_path}"
+                )));
             } else {
                 run_checked(
                     "mkfs.ext4",
@@ -259,7 +276,9 @@ fn format_partition(
         }
         Filesystem::F2fs => {
             if dry_run {
-                pb.println(format!("[DRY-RUN] mkfs.f2fs -f -l {label} {part_path}"));
+                pb.println(theme::format_dry_run(&format!(
+                    "mkfs.f2fs -f -l {label} {part_path}"
+                )));
             } else {
                 run_checked("mkfs.f2fs", &["-f", "-l", label, part_path])?;
             }
@@ -277,8 +296,10 @@ fn mount_with_opts(
 ) -> Result<()> {
     if dry_run {
         match options {
-            Some(opts) => pb.println(format!("[DRY-RUN] mount -o {opts} {source} {target}")),
-            None => pb.println(format!("[DRY-RUN] mount {source} {target}")),
+            Some(opts) => pb.println(theme::format_dry_run(&format!(
+                "mount -o {opts} {source} {target}"
+            ))),
+            None => pb.println(theme::format_dry_run(&format!("mount {source} {target}"))),
         }
         return Ok(());
     }

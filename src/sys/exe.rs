@@ -9,6 +9,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use indicatif::{ProgressBar, ProgressStyle};
 
+use crate::ui::theme;
 use crate::ui::theme::print_warn;
 
 pub fn run_checked(program: &str, args: &[&str]) -> Result<()> {
@@ -58,6 +59,10 @@ pub fn command_exists(program: &str) -> bool {
 
 pub fn open_manual_shell(working_dir: Option<&Path>) -> Result<()> {
     println!("\n==> Entering manual shell. Type 'exit' to return to the guided installer.\n");
+    if theme::is_dry_run() {
+        theme::print_warn("Dry-run does NOT intercept commands typed inside this manual shell.");
+    }
+    println!();
 
     let mut cmd = Command::new("bash");
     if let Some(dir) = working_dir

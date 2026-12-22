@@ -110,6 +110,11 @@ pub fn print_disk_plan_simulation(plan: &DiskPlan) {
         "Check every target below before confirming any write.",
     ]);
 
+    if theme::is_dry_run() {
+        theme::print_dry_run("Preview only: targets marked DESTROYED will NOT be modified.");
+        println!();
+    }
+
     println!("Mode     : {:?}", plan.mode);
     println!(
         "Portable : {}",

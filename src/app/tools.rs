@@ -70,7 +70,7 @@ pub fn run_sync(cli: &Cli, work_dir: Option<&Path>) -> Result<()> {
     }
 
     if cli.dry_run {
-        theme::print_info("[DRY-RUN] Would check GitHub tree SHA and stage updates if newer.");
+        theme::print_info("Would check GitHub tree SHA and stage updates if newer.");
         return Ok(());
     }
 
@@ -110,6 +110,10 @@ pub fn run_man(out_dir: Option<&Path>) -> Result<()> {
     let cmd = Cli::command();
 
     if let Some(dir) = out_dir {
+        if theme::is_dry_run() {
+            theme::print_dry_run(&format!("Would generate man pages in {}", dir.display()));
+            return Ok(());
+        }
         fs::create_dir_all(dir)
             .with_context(|| format!("Failed to create man output directory {}", dir.display()))?;
         clap_mangen::generate_to(cmd, dir)
@@ -163,7 +167,7 @@ pub fn install_shell_assets(root: &Path) -> Result<()> {
 pub fn run_install_assets(cli: &Cli, root: &Path) -> Result<()> {
     if cli.dry_run {
         theme::print_info(&format!(
-            "[DRY-RUN] Would install man pages and Bash/Zsh completions under {}",
+            "Would install man pages and Bash/Zsh completions under {}",
             root.display()
         ));
         return Ok(());

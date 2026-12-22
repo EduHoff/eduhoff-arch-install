@@ -80,6 +80,13 @@ pub fn run(cfg: &mut InstallConfig) -> Result<StepNav> {
         }
     }
 
+    if cfg.dry_run {
+        theme::print_dry_run(&format!(
+            "Scripts staged in {} for menu preview only. None will be executed.",
+            cfg.scripts_work_dir.display()
+        ));
+    }
+
     let all_entries = script::discover_post_install_scripts(&cfg.scripts_work_dir)?;
     let (mandatory, optional): (Vec<ScriptEntry>, Vec<ScriptEntry>) =
         all_entries.into_iter().partition(|e| e.mandatory);
@@ -214,7 +221,7 @@ fn choose_dotfiles_source(cfg: &mut InstallConfig) -> Result<StepNav> {
             MenuOutcome::Selected(1) => {
                 let opts = BrowserOptions {
                     show_hidden: true,
-                    allow_edit_files: true,
+                    allow_edit_files: !cfg.dry_run,
                     ..Default::default()
                 };
                 let Some(path) = browser::pick_directory(
@@ -240,10 +247,13 @@ fn choose_dotfiles_source(cfg: &mut InstallConfig) -> Result<StepNav> {
 }
 
 fn review_and_edit_scripts(cfg: &InstallConfig) -> Result<StepNav> {
-    if !prompts::confirm(
-        "Review or manually edit any .sh script before installation?",
-        false,
-    )? {
+    let review_prompt = if cfg.dry_run {
+        "[DRY-RUN] Review or edit temporary .sh copies before simulation summary?"
+    } else {
+        "Review or manually edit any .sh script before installation?"
+    };
+
+    if !prompts::confirm(review_prompt, false)? {
         return Ok(StepNav::Next);
     }
 
@@ -251,6 +261,7 @@ fn review_and_edit_scripts(cfg: &InstallConfig) -> Result<StepNav> {
         PathBuf::from("install/pacstrap.sh"),
         PathBuf::from("install/chroot.sh"),
     ];
+
     for p in &cfg.selected_post_scripts {
         if !editable.contains(p) {
             editable.push(p.clone());
@@ -258,7 +269,14 @@ fn review_and_edit_scripts(cfg: &InstallConfig) -> Result<StepNav> {
     }
 
     loop {
-        let mut labels = vec!["Done editing -> continue to installation".to_string()];
+        let done_label = if cfg.dry_run {
+            "Done -> continue to simulation summary".to_string()
+        } else {
+            "Done editing -> continue to installation".to_string()
+        };
+
+        let mut labels = vec![done_label];
+
         for rel in &editable {
             labels.push(format!("Edit {}", rel.display()));
         }

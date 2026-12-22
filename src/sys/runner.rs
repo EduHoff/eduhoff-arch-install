@@ -11,7 +11,7 @@ use crate::app::tools::install_shell_assets;
 use crate::core::config::{DotfilesSource, InstallConfig, PostInstallManifest};
 use crate::core::hardware::HardwareReport;
 use crate::sys::exe::{copy_dir_all, create_progress_bar, create_spinner, run_checked};
-use crate::ui::theme::print_warn;
+use crate::ui::theme::{self, print_warn};
 
 pub fn run_pacstrap(cfg: &InstallConfig, hw: &HardwareReport) -> Result<()> {
     let script = cfg.scripts_work_dir.join("install/pacstrap.sh");
@@ -30,7 +30,7 @@ pub fn run_pacstrap(cfg: &InstallConfig, hw: &HardwareReport) -> Result<()> {
     }
 
     if cfg.dry_run {
-        println!("[DRY-RUN] bash {}", args.join(" "));
+        theme::print_dry_run(&format!("bash {}", args.join(" ")));
         return Ok(());
     }
 
@@ -57,14 +57,14 @@ pub fn run_chroot_setup(cfg: &InstallConfig, is_uefi: bool) -> Result<()> {
         .unwrap_or_default();
 
     if cfg.dry_run {
-        println!(
-            "[DRY-RUN] arch-chroot {} /root/eduhoff-chroot.sh (USER={}, HOST={}, BOOT_MODE={}, BIOS_DISK={})",
+        theme::print_dry_run(&format!(
+            "arch-chroot {} /root/eduhoff-chroot.sh (USER={}, HOST={}, BOOT_MODE={}, BIOS_DISK={})",
             cfg.target_mount.display(),
             cfg.user.username,
             cfg.user.hostname,
             boot_mode,
             bios_disk
-        );
+        ));
         return Ok(());
     }
 
@@ -138,12 +138,12 @@ pub fn stage_phase2(cfg: &InstallConfig) -> Result<()> {
     let post_dir = user_home_on_target.join(".eduhoff-postinstall");
 
     if cfg.dry_run {
-        println!(
-            "[DRY-RUN] Stage Phase 2 bundle into {} ({} scripts) and install man/completions under {}",
+        theme::print_dry_run(&format!(
+            "Stage Phase 2 bundle into {} ({} scripts) and install man/completions under {}",
             post_dir.display(),
             cfg.selected_post_scripts.len(),
             cfg.target_mount.display()
-        );
+        ));
         return Ok(());
     }
 
@@ -225,7 +225,11 @@ pub fn run_phase2_scripts(
     let scripts_root = bundle_dir.join("arch-setup");
     let pb = create_progress_bar(
         manifest.scripts.len() as u64,
-        "Running Phase 2 setup scripts...",
+        if dry_run {
+            "Simulating Phase 2 setup scripts..."
+        } else {
+            "Running Phase 2 setup scripts..."
+        },
     );
 
     for rel_script in &manifest.scripts {
@@ -233,7 +237,10 @@ pub fn run_phase2_scripts(
         pb.set_message(format!("Running {}", rel_script.display()));
 
         if dry_run {
-            pb.println(format!("[DRY-RUN] bash {}", full_path.display()));
+            pb.println(theme::format_dry_run(&format!(
+                "bash {}",
+                full_path.display()
+            )));
             pb.inc(1);
             continue;
         }
@@ -273,7 +280,9 @@ pub fn run_phase2_scripts(
     }
 
     if dry_run {
-        pb.finish_with_message("[DRY-RUN] Phase 2 scripts simulated (none executed).");
+        pb.finish_with_message(theme::format_dry_run(
+            "Phase 2 scripts simulated (none executed).",
+        ));
     } else {
         pb.finish_with_message("All Phase 2 scripts completed.");
     }

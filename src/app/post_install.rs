@@ -82,7 +82,7 @@ fn build_dry_run_manifest(cli: &Cli) -> Result<LoadedManifest> {
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
 
     theme::print_info(&format!(
-        "[DRY-RUN] No manifest found; generated in-memory manifest with {} scripts from {}",
+        "No manifest found. Generated in-memory manifest with {} scripts from {}",
         cfg.selected_post_scripts.len(),
         canonical.display()
     ));
@@ -127,11 +127,19 @@ pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
     println!();
 
     loop {
-        let items = vec![
-            "Run scheduled post-install scripts now".to_string(),
-            "Edit a script before running".to_string(),
-            "Skip for now (keep hook for next login)".to_string(),
-        ];
+        let items = if cli.dry_run {
+            vec![
+                "Simulate scheduled post-install scripts now".to_string(),
+                "Edit a script before running".to_string(),
+                "Skip for now".to_string(),
+            ]
+        } else {
+            vec![
+                "Run scheduled post-install scripts now".to_string(),
+                "Edit a script before running".to_string(),
+                "Skip for now (keep hook for next login)".to_string(),
+            ]
+        };
 
         let opts = MenuOptions {
             allow_back: false,
@@ -139,7 +147,13 @@ pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
             ..Default::default()
         };
 
-        match prompts::select_menu("Phase 2 actions:", &items, opts)? {
+        let menu_prompt = if cli.dry_run {
+            "[DRY-RUN] Phase 2 actions:"
+        } else {
+            "Phase 2 actions:"
+        };
+
+        match prompts::select_menu(menu_prompt, &items, opts)? {
             MenuOutcome::Selected(0) => break,
             MenuOutcome::Selected(1) => {
                 let script_labels: Vec<String> = effective_manifest
@@ -159,7 +173,14 @@ pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
                         if let Some(rel_script) = effective_manifest.scripts.get(idx) {
                             let target = bundle_dir.join("arch-setup").join(rel_script);
                             if target.is_file() {
-                                exe::edit_file_in_editor(&target)?;
+                                if cli.dry_run {
+                                    theme::print_dry_run(&format!(
+                                        "Would open {} in $EDITOR. Editing is skipped in simulation mode.",
+                                        target.display()
+                                    ));
+                                } else {
+                                    exe::edit_file_in_editor(&target)?;
+                                }
                             }
                         }
                     }
@@ -168,14 +189,22 @@ pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
                 }
             }
             MenuOutcome::Selected(2) => {
-                theme::print_info(
-                    "Post-install deferred. Run 'eduhoff-arch-install post-install' anytime.",
-                );
+                if cli.dry_run {
+                    theme::print_dry_run("Phase 2 simulation skipped.");
+                } else {
+                    theme::print_info(
+                        "Post-install deferred. Run 'eduhoff-arch-install post-install' anytime.",
+                    );
+                }
                 return Ok(());
             }
             MenuOutcome::Back => unreachable!("Back is not allowed"),
             MenuOutcome::Exit => {
-                theme::print_info("Exiting installer.");
+                if cli.dry_run {
+                    theme::print_dry_run("Exiting simulation.");
+                } else {
+                    theme::print_info("Exiting installer.");
+                }
                 return Ok(());
             }
             MenuOutcome::Selected(_) => {}
@@ -185,7 +214,7 @@ pub fn run_with_cli(cli: &Cli, args: &PostInstallArgs) -> Result<()> {
     runner::run_phase2_scripts(&effective_manifest, &bundle_dir, cli.dry_run)?;
 
     if cli.dry_run {
-        theme::print_ok("[DRY-RUN] Phase 2 simulation finished.");
+        theme::print_ok("Phase 2 simulation finished.");
     } else if args.only.is_some() {
         theme::print_ok("Single-script run (--only) completed. Manifest and hook were preserved.");
     } else if is_already_done {

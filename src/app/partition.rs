@@ -14,14 +14,30 @@ pub fn run(cfg: &mut InstallConfig, is_uefi: bool) -> Result<StepNav> {
 
     loop {
         if let Some(existing_plan) = cfg.disk_plan.clone() {
-            theme::print_info(&format!(
-                "Disk layout is already applied and mounted on /mnt (root: {}).",
-                existing_plan.root_part
-            ));
-            let keep_choices = vec![
-                "Keep current layout mounted at /mnt and continue to Step 5".to_string(),
-                "Unmount /mnt and re-partition from scratch".to_string(),
-            ];
+            if cfg.dry_run {
+                theme::print_dry_run(&format!(
+                    "Simulated disk layout is already queued (root: {}). Nothing is mounted on /mnt.",
+                    existing_plan.root_part
+                ));
+            } else {
+                theme::print_info(&format!(
+                    "Disk layout is already applied and mounted on /mnt (root: {}).",
+                    existing_plan.root_part
+                ));
+            }
+
+            let keep_choices = if cfg.dry_run {
+                vec![
+                    "Keep current simulated layout and continue to Step 5".to_string(),
+                    "Clear simulated layout and re-partition from scratch".to_string(),
+                ]
+            } else {
+                vec![
+                    "Keep current layout mounted at /mnt and continue to Step 5".to_string(),
+                    "Unmount /mnt and re-partition from scratch".to_string(),
+                ]
+            };
+
             match prompts::select_menu(
                 "Disk already configured. What do you want to do?",
                 &keep_choices,
@@ -29,13 +45,17 @@ pub fn run(cfg: &mut InstallConfig, is_uefi: bool) -> Result<StepNav> {
             )? {
                 MenuOutcome::Selected(0) => return Ok(StepNav::Next),
                 MenuOutcome::Selected(1) => {
-                    if !cfg.dry_run {
+                    if cfg.dry_run {
+                        theme::print_dry_run(
+                            "Cleared simulated disk layout. Nothing was unmounted.",
+                        );
+                    } else {
                         for disk in &existing_plan.target_disks_to_wipe {
                             disk::release_disk_before_wipe(disk, "/mnt");
                         }
+                        theme::print_ok("Unmounted /mnt. You can now choose a new disk layout.");
                     }
                     cfg.disk_plan = None;
-                    theme::print_ok("Unmounted /mnt. You can now choose a new disk layout.");
                 }
                 MenuOutcome::Back => return Ok(StepNav::Back),
                 MenuOutcome::Exit => return Ok(StepNav::Exit),
@@ -322,8 +342,8 @@ fn review_and_apply_plan(cfg: &mut InstallConfig, plan: DiskPlan) -> Result<bool
     summary::print_disk_plan_simulation(&plan);
 
     if cfg.dry_run {
-        theme::print_info(
-            "[DRY-RUN] Simulation mode active: confirming will NOT erase or modify any disk.",
+        theme::print_dry_run(
+            "Simulation mode active: confirming will NOT erase or modify any disk.",
         );
     }
 
@@ -360,7 +380,7 @@ fn review_and_apply_plan(cfg: &mut InstallConfig, plan: DiskPlan) -> Result<bool
     cfg.disk_plan = Some(plan);
 
     if cfg.dry_run {
-        theme::print_ok("[DRY-RUN] Simulated disk layout accepted (no disk was modified).");
+        theme::print_dry_run("Simulated disk layout accepted. No disk was modified.");
     } else {
         theme::print_ok("Disk layout applied and mounted on /mnt.");
     }
@@ -381,7 +401,7 @@ fn run_manual_tool_flow(
         .context("Selected disk index out of bounds")?;
 
     if cfg.dry_run {
-        theme::print_info(&format!("[DRY-RUN] Would open {mode:?} on {}", disk.path));
+        theme::print_dry_run(&format!("Would open {mode:?} on {}", disk.path));
     } else {
         disk::run_interactive_partitioner(mode, &disk.path)?;
     }
@@ -397,7 +417,9 @@ fn run_manual_tool_flow(
         exe::open_manual_shell(None)?;
     }
 
-    let mount_question = if is_uefi {
+    let mount_question = if cfg.dry_run {
+        "[DRY-RUN] Continue as if /mnt were formatted and mounted?"
+    } else if is_uefi {
         "Are /mnt and /mnt/boot/efi formatted and mounted, ready to continue?"
     } else {
         "Is /mnt formatted and mounted (and a 2 MiB bios_grub partition created if using GPT), ready to continue?"
