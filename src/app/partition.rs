@@ -203,10 +203,14 @@ fn build_eduhoff_plan(
                 (total_mib / 2).min(max_root_mib).max(1024)
             };
 
+            let total_fmt = summary::format_mib(total_mib);
+            let max_fmt = summary::format_mib(max_root_mib);
+            let min_fmt = summary::format_mib(1024);
+
             loop {
                 let chosen = prompts::input_size_mib(
                     &format!(
-                        "Root (BTRFS) partition size (e.g. 100G, 102400M; total: {total_mib} MiB; max: {max_root_mib} MiB; remainder -> EXT4 /home)"
+                        "Root (BTRFS) partition size (e.g. 100G, 102400M; total: {total_fmt}; max: {max_fmt}; remainder -> EXT4 /home)"
                     ),
                     default_root_mib,
                 )?;
@@ -214,7 +218,7 @@ fn build_eduhoff_plan(
                     break chosen;
                 }
                 theme::print_warn(&format!(
-                    "Enter a value between 1024 MiB and {max_root_mib} MiB so /home still has space."
+                    "Enter a value between {min_fmt} and {max_fmt} so /home still has space."
                 ));
             }
         };

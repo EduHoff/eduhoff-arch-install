@@ -55,8 +55,10 @@ pub fn run(cfg: &mut InstallConfig, hw: &HardwareReport) -> Result<StepNav> {
     )?;
     let suggested_swap = hardware::recommended_swap_mib(hw.ram_mib, cfg.user.hibernation);
     theme::print_info(&format!(
-        "Red Hat recommendation for {} MiB RAM (hibernation={}): {suggested_swap} MiB",
-        hw.ram_mib, cfg.user.hibernation
+        "Red Hat recommendation for {} RAM (hibernation={}): {}",
+        summary::format_mib(hw.ram_mib),
+        cfg.user.hibernation,
+        summary::format_mib(suggested_swap),
     ));
     cfg.user.swap_mib = prompts::input_size_mib(
         "Swap size (e.g. 8G, 8192M, 0 to disable swapfile)",
